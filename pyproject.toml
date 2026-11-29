@@ -1,0 +1,25 @@
+[project]
+name = "cribbage-exact-crib-value"
+version = "0.1.0"
+description = "Exact crib valuation and exact best-response pegging against a named human baseline."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "DimAss" }]
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "matplotlib>=3.8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = [
+  "slow: long exhaustive validations excluded from the default gate",
+]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
