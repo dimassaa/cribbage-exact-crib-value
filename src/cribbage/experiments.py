@@ -220,7 +220,9 @@ def _seat_job(args):
 def _run_jobs(job, args_list, workers: int):
     if workers <= 1:
         return [job(a) for a in args_list]
-    with mp.Pool(processes=workers) as pool:
+    # Spawn avoids the fork-after-matplotlib warning and the deadlock risk it
+    # signals; the jobs and their args are top-level and picklable.
+    with mp.get_context("spawn").Pool(processes=workers) as pool:
         return pool.map(job, args_list, chunksize=max(1, len(args_list) // (workers * 8)))
 
 
