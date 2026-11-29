@@ -24,3 +24,19 @@ dropped.
    exhaustive maximum for the known worst matchup and a labelled sample mean;
    the exhaustive mean over every legal 4v4 rank matchup is deferred because its
    cost is not part of the Phase A gate.
+
+6. **Full-campaign model-arm runtime.** With M = 200 the model arm costs about
+   2.5 s per pair for four games in the Phase A implementation, so the
+   2,400-pair arm is roughly 6,000 core-seconds before the PIMC and main arms.
+   The spec budget for that row is 895 core-seconds. The controller should
+   either regenerate a faster oracle candidate search or accept a documented
+   M reduction; do not silently change M, because the manifest must record it.
+7. **PIMC game count.** Phase A reuses one clairvoyant `AX` game per pair for
+   both PIMC replicates (three games per pair) instead of replaying `AX` inside
+   every replicate (four). The gap still uses paired common random numbers, but
+   the row count differs from the spec's 4,000-game wording; record the actual
+   count in the campaign manifest.
+8. **Census stratification.** The 1,000-hand census alternates dealer/non-dealer
+   and samples hands uniformly; it does not yet stratify by rank composition.
+   The argmax share remains descriptive, but the spec's stratification wording
+   should be implemented or the deviation stated in the article.
