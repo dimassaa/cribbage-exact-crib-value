@@ -1,0 +1,6 @@
+comparison,metric,n_pairs,n_games,estimate,ci_lo,ci_hi,adjusted_lo,adjusted_hi,method,family,effect_dz
+T,points_per_game,150,150,5.326667,4.079833,6.740167,,,paired percentile bootstrap,T,0.641380
+A,points_per_game,150,150,-0.333333,-0.953333,0.313333,,,paired percentile bootstrap,,-0.086604
+B,points_per_game,150,150,0.553333,-0.053500,1.286833,-0.113333,1.393333,paired percentile bootstrap,P,0.132742
+C,points_per_game,150,150,5.106667,3.786500,6.573333,3.666333,6.833667,paired percentile bootstrap,P,0.605384
+I,points_per_game,150,150,-0.333333,-1.073500,0.306667,,,paired percentile bootstrap,,-0.078199

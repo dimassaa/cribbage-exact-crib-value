@@ -1,0 +1,93 @@
+{
+  "cells": {
+    "AG": {
+      "discard": "add",
+      "model": "uniform",
+      "pegging": "greedy"
+    },
+    "AX": {
+      "discard": "add",
+      "model": "uniform",
+      "pegging": "exact"
+    },
+    "EG": {
+      "discard": "exact",
+      "model": "uniform",
+      "pegging": "greedy"
+    },
+    "EX": {
+      "discard": "exact",
+      "model": "uniform",
+      "pegging": "exact"
+    },
+    "HG": {
+      "discard": "hand",
+      "model": "uniform",
+      "pegging": "greedy"
+    },
+    "RG": {
+      "discard": "rank",
+      "model": "uniform",
+      "pegging": "greedy"
+    },
+    "RX": {
+      "discard": "rank",
+      "model": "uniform",
+      "pegging": "exact"
+    }
+  },
+  "commands": {
+    "mode": "smoke",
+    "outdir": "/home/dimass/opencode/29/repos/cribbage-exact-crib-value/artifacts/smoke",
+    "workers": 1
+  },
+  "config_digest": "d232e8e200b97e1a9cebfdb32efd97af718a6f003a183cfa24b32a72349f0f46",
+  "core_count": 12,
+  "git_commit": "fa3c4a99abb0579c04ef4dd696ac48ac213e76bb",
+  "master_seed": 20261130,
+  "mode": "smoke",
+  "model_arm_models": {
+    "mu1": {
+      "exact": "mu1",
+      "rank": "mu1"
+    },
+    "mu2": {
+      "exact": "mu2",
+      "rank": "mu2"
+    }
+  },
+  "models": [
+    "uniform",
+    "mu1",
+    "mu2"
+  ],
+  "n_games": 1050,
+  "n_pairs": 150,
+  "numpy": "2.5.5",
+  "pimc": {
+    "M": 4,
+    "pairs": 40,
+    "replicates": 2
+  },
+  "prereg_sha": "b3a84f3ce0c88a199051bda95a3c0f253960a3ee",
+  "python": "3.12.14",
+  "raw_log": "artifacts/smoke/raw/d232e8e200b97e1a9cebfdb32efd97af718a6f003a183cfa24b32a72349f0f46.jsonl",
+  "smoke_seed": 20261130,
+  "table_digests": {
+    "keep_table": "a9f86b13112f98dd15e21782116ab5bcaf6c11a199c5221436374e2760c124f2",
+    "model_mu1": "c55b4d78f9672d27e5f928a83d9ad24a4b25f97532932235c89b329c67a992b0",
+    "model_mu2": "c556d6b478bac3508884f7ed1bec2fb6f4c53d3f2ec449caa5ef52ec39d38d65",
+    "pair_triple_score": "355ae5d8be0c33b1234c9a557b0e09e042efc3a08489d8d10f77c54f50e68f5a",
+    "rank_table": "4d400b4b4967a59307ab42e55f0c4a7aae469dd6afdf66d3bf4c61cddeb38e0e"
+  },
+  "timings": {
+    "figures": 1.2096120419998897,
+    "main_campaign": 18.538011089999827,
+    "model_arm": 18.872708202000013,
+    "pimc_arm": 21.417156961000046,
+    "seat_arm": 2.103346069000054,
+    "statistics": 0.0,
+    "tables": 0.7250531229999524,
+    "total": 66.44933700999991
+  }
+}
