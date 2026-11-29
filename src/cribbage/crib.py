@@ -124,10 +124,33 @@ def _crib_exact(d: Sequence[int], pool: Sequence[int], weights: np.ndarray) -> f
 
 
 def _expected_crib_score(cards4: Sequence[int], starters: Sequence[int]) -> float:
-    """Exact mean crib score over a starter list (used by the oracle model)."""
+    """Exact mean crib score over a starter list (used by the oracle model).
+
+    The rank part is aggregated by rank, and flush/nobs are O(1) suit counts,
+    so this is the same closed form used by the keep table rather than 44
+    five-card scorer calls per candidate oracle discard.
+    """
     if not starters:
         return 0.0
-    return sum(score_crib_four(cards4, s) for s in starters) / len(starters)
+    n = len(starters)
+    base_ranks = sorted(rank_of(c) for c in cards4)
+    rank_counts = np.bincount([rank_of(c) for c in starters], minlength=14)
+    total = 0
+    for r in range(1, 14):
+        avail = int(rank_counts[r])
+        if avail <= 0:
+            continue
+        idx = RANK_INDEX_5[tuple(sorted(tuple(base_ranks) + (r,)))]
+        total += avail * int(RANK_TABLE[idx])
+    suits = [suit_of(c) for c in cards4]
+    if len(set(suits)) == 1:
+        t = suits[0]
+        total += 5 * sum(1 for c in starters if suit_of(c) == t)
+    for t in range(4):
+        jack = card_id(11, t)
+        if jack in set(cards4):
+            total += sum(1 for c in starters if suit_of(c) == t)
+    return total / n
 
 
 def score_crib_four(cards4: Sequence[int], starter: int) -> int:
