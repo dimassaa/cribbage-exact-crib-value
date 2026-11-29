@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 artifacts/raw/
+artifacts/*/raw/
 artifacts/sizing/
 *.npz
 .DS_Store

@@ -5,7 +5,7 @@ WORKERS ?= 12
 .PHONY: setup test test-all smoke full sizing verify report model-tables
 
 setup:
-	$(UV) venv --python 3.12
+	@test -d .venv || $(UV) venv --python 3.12
 	$(UV) pip install numpy matplotlib pytest
 
 test:
