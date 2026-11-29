@@ -834,7 +834,11 @@ def run_campaign(
         "numpy": np.__version__,
         "table_digests": table_digests,
         "config_digest": config_digest,
-        "commands": {"mode": mode, "workers": workers, "outdir": str(outdir)},
+        "commands": {
+            "mode": mode,
+            "workers": workers,
+            "outdir": str(outdir.relative_to(ROOT)) if outdir.is_relative_to(ROOT) else str(outdir),
+        },
         "core_count": os.cpu_count(),
         "timings": timings,
         "raw_log": str(raw_path.relative_to(ROOT)) if raw_path.is_relative_to(ROOT) else str(raw_path),
