@@ -43,7 +43,7 @@
   },
   "config_digest": "d232e8e200b97e1a9cebfdb32efd97af718a6f003a183cfa24b32a72349f0f46",
   "core_count": 12,
-  "git_commit": "fa3c4a99abb0579c04ef4dd696ac48ac213e76bb",
+  "git_commit": "6558455e151159571f3fbc31bd14e9d0676c044d",
   "master_seed": 20261130,
   "mode": "smoke",
   "model_arm_models": {
@@ -81,13 +81,13 @@
     "rank_table": "4d400b4b4967a59307ab42e55f0c4a7aae469dd6afdf66d3bf4c61cddeb38e0e"
   },
   "timings": {
-    "figures": 1.2096120419998897,
-    "main_campaign": 18.538011089999827,
-    "model_arm": 18.872708202000013,
-    "pimc_arm": 21.417156961000046,
-    "seat_arm": 2.103346069000054,
+    "figures": 1.207770999999866,
+    "main_campaign": 18.04982016200006,
+    "model_arm": 9.014208180999958,
+    "pimc_arm": 20.99411245400006,
+    "seat_arm": 2.0413858360000177,
     "statistics": 0.0,
-    "tables": 0.7250531229999524,
-    "total": 66.44933700999991
+    "tables": 0.7000351839999439,
+    "total": 54.3189895779999
   }
 }
