@@ -7,8 +7,8 @@ recorded in `artifacts/manifest.json`:
 
 - master seed `20261129`; Python 3.12.14; numpy 2.5.5; 12 cores.
 - config digest `731ee1749b8cd144ce4b782527f499435d9c4fd5eca0e4ce1ea80ef8d094f078`.
-- run commit `35b7b9a6c7c1a8658d08e0239b08a3bb6721f793`; preregistration
-  commit `b3a84f3ce0c88a199051bda95a3c0f253960a3ee` (an ancestor of the run).
+- run commit `8fc372c40f587ad5734b2343ecf889b1c05c080e`; preregistration
+  commit `a95ed79fdf10973b4b88e3d856f6010615d07c5c` (an ancestor of the run).
 - raw per-game log
   `artifacts/raw/731ee1749b8cd144ce4b782527f499435d9c4fd5eca0e4ce1ea80ef8d094f078.jsonl`
   (gitignored; never needed to read a summary).

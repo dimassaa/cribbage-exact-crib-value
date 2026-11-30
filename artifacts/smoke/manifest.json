@@ -43,7 +43,7 @@
   },
   "config_digest": "a728dddc53fb5b63dad5529da349bc4d42d19c1ba41e3ca9f782e24b5bedd0d8",
   "core_count": 12,
-  "git_commit": "35b7b9a6c7c1a8658d08e0239b08a3bb6721f793",
+  "git_commit": "8fc372c40f587ad5734b2343ecf889b1c05c080e",
   "master_seed": 20261130,
   "mode": "smoke",
   "model_arm": {
@@ -88,7 +88,7 @@
     "pairs": 40,
     "replicates": 2
   },
-  "prereg_sha": "b3a84f3ce0c88a199051bda95a3c0f253960a3ee",
+  "prereg_sha": "a95ed79fdf10973b4b88e3d856f6010615d07c5c",
   "python": "3.12.14",
   "raw_log": "artifacts/smoke/raw/a728dddc53fb5b63dad5529da349bc4d42d19c1ba41e3ca9f782e24b5bedd0d8.jsonl",
   "smoke_seed": 20261130,
