@@ -3,11 +3,15 @@
 Tracked items that are intentionally outside the current stage. None is silently
 dropped.
 
-1. **Model-table Monte Carlo draws.** Phase A generated `model_tables.json` with
-   M = 2,000 for μ1 and M = 200 for μ2 so the repository can be built and smoked
-   inside the Phase A budget. The spec's offline target is M = 20,000 per entry.
-   The controller should regenerate the tables with `make model-tables` before
-   the final campaign and record the new digests in the manifest.
+1. **Model-table Monte Carlo draws — resolved 2026-11-30.** The committed
+   `model_tables.json` was regenerated at SPEC §3.6's M = 20,000 for both μ1 and
+   μ2 (previously 2,000/200). The offline build took 256.07 s + 333.05 s on this
+   machine, so `make full` loads and hashes the tables rather than rebuilding
+   them; `manifest.json` now records their M and seed. The model arm and its
+   bound were rebuilt from the new tables. Residual note: the offline build is
+   about 10 minutes, so it is a deliberate pre-campaign step, not part of the
+   15-minute campaign cap; SPEC §4.3's 30-core-second table line should be split
+   into the in-campaign keep/rank tables and the offline model tables.
 2. **P7 fixture text.** SPEC §9.2 lists P7 `6,7,8,10` as `[0,0,0,2]` with the
    annotation "no run". The 6-7-8 suffix is a three-card run under the rules in
    §3.3, so the rules-correct array is `[0,0,3,2]`. The test asserts the
@@ -63,3 +67,8 @@ dropped.
     final campaign. The README, ARTICLE §6 and `docs/results.md` report this as
     a deviation; no weaker substitute claim is made. Running them requires a
     new campaign arm, which Phase C forbids.
+11. **Pegging-share provenance.** The 7.6% pegging share of campaign core time
+    is the SPEC §4.3 planning figure (`3 × 8.93 × 0.91 ms` over the per-pair
+    budget), not a per-run measurement from the stage timings. It is labelled
+    as a share of core time and does not gate the result, but a future run
+    should derive it from measured stage timings and cell counts.

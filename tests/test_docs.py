@@ -8,6 +8,7 @@ and a figure link to a file that was never committed.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -63,6 +64,33 @@ def test_readme_links_exist():
     ):
         assert target in text, target
         assert (ROOT / target).exists(), target
+
+
+def _norm(text: str) -> str:
+    """Fold the typographic minus used in prose into ASCII for comparison."""
+    return text.replace("\u2212", "-").replace("\u2013", "-")
+
+
+def test_prose_headline_matches_summary():
+    """A prose number may not drift from the committed summary (C1 regression)."""
+    headline = json.loads(
+        (FINAL / "summaries" / "headline.json").read_text(encoding="utf-8")
+    )
+    texts = {name: _norm(_text(name)) for name in DOCS}
+    for name in ("A_plus_B", "T", "A", "B", "C"):
+        literal = f"{float(headline[name]):.6f}"
+        for doc, text in texts.items():
+            assert literal in text, f"{doc} is missing {name}={literal}"
+    interval = (
+        f"[{float(headline['A_plus_B_ci_lo']):.6f}, "
+        f"{float(headline['A_plus_B_ci_hi']):.6f}]"
+    )
+    for doc, text in texts.items():
+        assert interval in text, f"{doc} is missing the A+B interval {interval}"
+    for key in ("model_bound", "model_resolution", "discard_null_bound"):
+        literal = f"{float(headline[key]):.6f}"
+        for doc in ("README.md", "ARTICLE.md"):
+            assert literal in texts[doc], f"{doc} is missing {key}={literal}"
 
 
 def test_results_traceability_covers_headline_keys():

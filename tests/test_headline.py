@@ -14,9 +14,11 @@ import csv
 import json
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from conftest import FINAL, ROOT
+from cribbage.stats import joint_pair_bootstrap, percentile_interval
 
 # Six-decimal storage tolerance for a contrast recomputed from rounded cell
 # means; the smallest quoted effect is 0.018, so this cannot hide a real change.
@@ -29,8 +31,9 @@ PINNED = {
     "B": 0.018462,
     "C": 6.022179,
     "I": -0.010449,
+    "A_plus_B": -0.013718,
     "share_C": 1.002283,
-    "model_bound": 0.289594,
+    "model_bound": 0.264177,
     "pimc_gap": 2.875500,
     "win_rate_T": 0.913269,
     "margin_T": 24.736026,
@@ -48,6 +51,7 @@ PINNED_CI = {
     "B": (-0.027694, 0.063784),
     "C": (5.883200, 6.166667),
     "I": (-0.055518, 0.035260),
+    "A_plus_B": (-0.065897, 0.038591),
     "share_C": (0.993589, 1.011053),
     "pimc_gap": (2.450000, 3.316000),
     "win_rate_T": (0.908846, 0.917566),
@@ -98,6 +102,7 @@ def test_headline_values_match_summary():
 
     assert abs(decomp["A"] + decomp["B"] + decomp["C"] - decomp["T"]) < TOL
     assert abs(float(headline["A_plus_B"]) - (PINNED["A"] + PINNED["B"])) <= 1.5e-6
+    assert abs(decomp["A+B"] - float(headline["A_plus_B"])) < TOL
     assert abs(float(headline["share_C"]) - expected["C"] / expected["T"]) < TOL
 
     for name, value in PINNED.items():
@@ -125,6 +130,26 @@ def test_headline_intervals_contain_estimates():
         assert adj > raw, name
 
 
+def test_a_plus_b_interval_recomputes_from_committed_pairs():
+    """The headline interval must be reproducible without the gitignored log."""
+    headline = _headline()
+    rows = _read(FINAL / "summaries" / "a_plus_b_pairs.csv")
+    values = np.array([float(r["EG_minus_AG"]) for r in rows], dtype=np.float64)
+    assert len(values) == int(headline["n_pairs"]) == 15_600
+    assert abs(values.mean() - float(headline["A_plus_B"])) < 1e-6
+    boot = joint_pair_bootstrap(
+        {"ab": values},
+        n_boot=int(headline["A_plus_B_n_boot"]),
+        seed=int(headline["A_plus_B_seed"]),
+    )["boot"]["ab"]
+    lo, hi = percentile_interval(boot)
+    assert abs(lo - float(headline["A_plus_B_ci_lo"])) < 1e-6
+    assert abs(hi - float(headline["A_plus_B_ci_hi"])) < 1e-6
+    assert float(headline["A_plus_B_ci_lo"]) <= float(headline["A_plus_B"]) <= float(
+        headline["A_plus_B_ci_hi"]
+    )
+
+
 def test_pimc_and_model_arm_reconcile():
     headline = _headline()
     pimc = _read(FINAL / "summaries" / "pimc.csv")
@@ -138,6 +163,19 @@ def test_pimc_and_model_arm_reconcile():
         max(abs(float(r["delta_B_ci_lo"])), abs(float(r["delta_B_ci_hi"]))) for r in model
     )
     assert abs(bound - PINNED["model_bound"]) < 1e-6
+    # The B-only bound and the discard-null (A+B) bound are separate quantities;
+    # the prose must not apply the former to the latter.
+    null_bound = max(
+        max(abs(float(r["delta_discard_ci_lo"])), abs(float(r["delta_discard_ci_hi"])))
+        for r in model
+    )
+    assert abs(null_bound - float(headline["discard_null_bound"])) < 1e-6
+    resolution = max(float(r["resolution"]) for r in model)
+    assert abs(resolution - float(headline["model_resolution"])) < 1e-6
+    assert 0.0 < resolution < 1.0
+    manifest = json.loads((FINAL / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["model_tables"]["mu1"]["M"] == 20_000
+    assert manifest["model_tables"]["mu2"]["M"] == 20_000
 
 
 def test_all_figures_exist_and_are_300dpi():

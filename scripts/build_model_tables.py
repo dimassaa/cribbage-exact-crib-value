@@ -21,8 +21,9 @@ OUT = ROOT / "src" / "cribbage" / "data" / "model_tables.json"
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--m1", type=int, default=2000)
-    ap.add_argument("--m2", type=int, default=200)
+    # SPEC §3.6 fixes M = 20,000 draws per entry for both model tables.
+    ap.add_argument("--m1", type=int, default=20000)
+    ap.add_argument("--m2", type=int, default=20000)
     ap.add_argument("--seed", type=int, default=20261129)
     args = ap.parse_args()
 

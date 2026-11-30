@@ -21,13 +21,19 @@ def test_prereg_exists_and_is_committed():
 
 
 def test_prereg_predates_run():
-    manifest = ROOT / "artifacts" / "smoke" / "manifest.json"
+    """The campaign of record, not the smoke run, must descend from the freeze."""
+    manifest = ROOT / "artifacts" / "manifest.json"
     assert manifest.exists()
     data = json.loads(manifest.read_text(encoding="utf-8"))
+    assert data["mode"] == "full"
     sha = data["prereg_sha"]
-    assert sha
+    run = data["git_commit"]
+    assert sha and run
     subprocess.check_call(["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=ROOT)
-    subprocess.check_call(["git", "merge-base", "--is-ancestor", sha, "HEAD"], cwd=ROOT)
+    subprocess.check_call(["git", "cat-file", "-e", f"{run}^{{commit}}"], cwd=ROOT)
+    subprocess.check_call(
+        ["git", "merge-base", "--is-ancestor", sha, run], cwd=ROOT
+    )
 
 
 def test_prereg_contains_n():

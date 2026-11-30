@@ -90,10 +90,22 @@ def test_must_play_if_legal():
     hand_b = [C("10S"), C("10H"), C("10D"), C("10C")]
     a, _b, trace = play([hand_a, hand_b], leader=0, rule="greedy")
     assert a >= 0
+    # Reconstruct the remaining hands.  A go event is legal only when neither
+    # player holds a card that keeps the count at or below 31; a voluntary pass
+    # would appear here while a legal card remained.
+    remaining = [list(hand_a), list(hand_b)]
     for entry in trace:
-        if "event" not in entry:
-            assert entry["card"] is not None
-            assert entry["count"] <= 31
+        if "event" in entry:
+            assert entry["event"] in ("go", "last")
+            if entry["event"] == "go":
+                for hand in remaining:
+                    assert legal_ranks([rank_of(c) for c in hand], entry["count"]) == []
+            continue
+        assert entry["card"] is not None
+        assert entry["count"] <= 31
+        assert entry["card"] in remaining[entry["player"]]
+        remaining[entry["player"]].remove(entry["card"])
+    assert not remaining[0] and not remaining[1]
 
 
 def test_empty_after_31():

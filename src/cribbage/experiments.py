@@ -25,7 +25,13 @@ from typing import Iterable, Sequence
 import numpy as np
 
 from .cards import rank_of
-from .crib import PAIR_TRIPLE_SCORE, model_table, pair_index, rank_table_from_model
+from .crib import (
+    PAIR_TRIPLE_SCORE,
+    model_table,
+    model_table_metadata,
+    pair_index,
+    rank_table_from_model,
+)
 from .discard import choose_discard, discard_objective
 from .figures import make_all_figures
 from .game import play_game
@@ -34,6 +40,7 @@ from .pegging import pegging_state_stats
 from .policies import CELLS, FOCAL_ORDER, POLICY_AG, POLICY_AX, POLICY_EX, POLICY_PIMC, Policy
 from .scoring import PUBLISHED_HISTOGRAM, full_histogram, rank_table
 from .stats import (
+    Z_9875,
     bootstrap_ratio,
     cluster_bootstrap_rate,
     effect_dz,
@@ -42,6 +49,9 @@ from .stats import (
     percentile_interval,
     wilson,
 )
+
+# z for 80% power; paired with Z_9875 it gives the family-P MDE used for B.
+Z_POWER_80 = 0.8416212335729143
 
 ROOT = Path(__file__).resolve().parents[2]
 MASTER_SEED = 20261129
@@ -283,19 +293,23 @@ def _loss_rows(master_seed: int, n_hands: int) -> list[dict]:
 
 
 def _state_rows(master_seed: int, n_deals: int) -> list[dict]:
+    """Deterministic pegging state counts for a labelled deal sample.
+
+    Wall-clock time deliberately stays out of the committed summary: the
+    determinism contract is byte-identical summaries, and a ``ms`` column makes
+    that false on every rerun.  The stage wall time is in the manifest.
+    """
     rng = np.random.default_rng(seed_for(master_seed, 6, 0, 0))
     rows: list[dict] = []
     for deal_id in range(n_deals):
         deck = rng.permutation(52)
         hands = [deck[0:4], deck[4:8]]
-        started = time.perf_counter()
         stats = pegging_state_stats(hands)
         rows.append(
             {
                 "deal_id": deal_id,
                 "states": stats["states"],
                 "memo_entries": stats["memo_entries"],
-                "ms": (time.perf_counter() - started) * 1000.0,
             }
         )
     return rows
@@ -363,6 +377,7 @@ def run_campaign(
     seed: int | None = None,
     outdir: str | Path | None = None,
     cells: Sequence[str] | None = None,
+    state_deals: int | None = None,
 ) -> dict:
     """Run one campaign mode and write the full summary/figure/report chain."""
     if mode not in MODES:
@@ -372,6 +387,8 @@ def run_campaign(
         cfg["n_pairs"] = int(n_pairs)
     if seed is not None:
         cfg["seed"] = int(seed)
+    if state_deals is not None:
+        cfg["state_deals"] = int(state_deals)
     if cells is None:
         cells = FOCAL_ORDER if mode != "determinism" else ("AG", "EG")
     cells = tuple(cells)
@@ -487,15 +504,31 @@ def run_campaign(
             gain = eg - ag_base
             if "contrasts" in locals():
                 b0 = contrasts["contrasts"]["B"][:model_pairs]
+                # The primary discard null is A+B = EG(mu0) - AG per pair.
+                ab0 = (cell_arrays["EG"] - cell_arrays["AG"])[:model_pairs]
             else:
                 b0 = np.zeros(model_pairs)
+                ab0 = np.zeros(model_pairs)
             delta = b - b0
+            # A(m)+B(m) is EG(m)-AG; its change measures how the discard null
+            # itself moves, not just the hand-conditioning term B.
+            delta_discard = gain - ab0
             intervals = _bootstrap_mean_intervals(
-                {"B": b, "discard_gain": gain, "delta_B": delta},
+                {
+                    "B": b,
+                    "discard_gain": gain,
+                    "delta_B": delta,
+                    "delta_discard": delta_discard,
+                },
                 cfg["n_boot"],
                 seed_for(master_seed, 8, mi, 0),
             )
             lo, hi = intervals["delta_B"]
+            dlo, dhi = intervals["delta_discard"]
+            # The arm's realised 80%-power MDE from the paired delta_B SD; the
+            # old 0.63 used the T planning SD 10 and overstated the arm's
+            # resolution.  Family-P z matches the B decision interval.
+            sd_delta = float(delta.std(ddof=1)) if model_pairs > 1 else 0.0
             model_arm[model] = {
                 "B": float(b.mean()),
                 "B_ci_lo": intervals["B"][0],
@@ -506,6 +539,11 @@ def run_campaign(
                 "delta_B": float(delta.mean()),
                 "delta_B_ci_lo": lo,
                 "delta_B_ci_hi": hi,
+                "delta_discard": float(delta_discard.mean()),
+                "delta_discard_ci_lo": dlo,
+                "delta_discard_ci_hi": dhi,
+                "sd_delta_B": sd_delta,
+                "resolution": (Z_9875 + Z_POWER_80) * sd_delta / math.sqrt(model_pairs),
             }
 
     seat_rows: list[dict] = []
@@ -632,6 +670,34 @@ def run_campaign(
         share_boot = bootstrap_ratio(boot["C"], t_boot)
         share_c = float(means["C"].mean() / means["T"].mean()) if means["T"].mean() else math.nan
         slo, shi = percentile_interval(share_boot)
+
+        # The headline contrast is A+B, and it is the one number whose interval
+        # must be reproducible from committed inputs.  A+B = (RG-AG)+(EG-RG) =
+        # EG-AG per pair, so the per-pair integer series is a committed summary
+        # and the joint resample indices give the stored interval.
+        ab_boot = boot["A"] + boot["B"]
+        ab = float(means["A"].mean() + means["B"].mean())
+        ab_lo, ab_hi = percentile_interval(ab_boot)
+        ab_share = ab / means["T"].mean() if means["T"].mean() else math.nan
+        ab_slo, ab_shi = percentile_interval(bootstrap_ratio(ab_boot, boot["T"]))
+        decomposition_rows.append(
+            {
+                "component": "A+B",
+                "estimate": _fmt(ab),
+                "ci_lo": _fmt(ab_lo),
+                "ci_hi": _fmt(ab_hi),
+                "share": _fmt(ab_share),
+                "share_ci_lo": _fmt(ab_slo),
+                "share_ci_hi": _fmt(ab_shi),
+            }
+        )
+        ab_pairs = cell_arrays["EG"] - cell_arrays["AG"]
+        _write_csv(
+            summaries / "a_plus_b_pairs.csv",
+            ["pair", "EG_minus_AG"],
+            [[i, int(round(float(ab_pairs[i])))] for i in range(n)],
+        )
+
         for name in ("T", "A", "B", "C", "I"):
             arr = means[name]
             lo, hi = percentile_interval(boot[name])
@@ -690,7 +756,13 @@ def run_campaign(
                 "share_C": _fmt(share_c),
                 "share_C_ci_lo": _fmt(slo),
                 "share_C_ci_hi": _fmt(shi),
-                "A_plus_B": _fmt(float(means["A"].mean() + means["B"].mean())),
+                "A_plus_B": _fmt(ab),
+                "A_plus_B_ci_lo": _fmt(ab_lo),
+                "A_plus_B_ci_hi": _fmt(ab_hi),
+                "A_plus_B_seed": master_seed,
+                "A_plus_B_n_boot": int(cfg["n_boot"]),
+                "A_plus_B_method": "paired percentile bootstrap over per-pair EG-AG",
+                "A_plus_B_source": "summaries/a_plus_b_pairs.csv",
                 "win_rate_T": _fmt(wr),
                 "win_rate_T_ci_lo": _fmt(wr_lo),
                 "win_rate_T_ci_hi": _fmt(wr_hi),
@@ -709,6 +781,8 @@ def run_campaign(
     # Model arm summary and the data-derived dependence flag.
     model_dependent = False
     model_bound = 0.0
+    discard_null_bound = 0.0
+    model_resolution = 0.0
     model_rows = []
     if "contrasts" in locals():
         b0 = float(contrasts["contrasts"]["B"].mean())
@@ -727,6 +801,11 @@ def run_campaign(
                     "delta_B": _fmt(vals["delta_B"]),
                     "delta_B_ci_lo": _fmt(vals["delta_B_ci_lo"]),
                     "delta_B_ci_hi": _fmt(vals["delta_B_ci_hi"]),
+                    "delta_discard": _fmt(vals["delta_discard"]),
+                    "delta_discard_ci_lo": _fmt(vals["delta_discard_ci_lo"]),
+                    "delta_discard_ci_hi": _fmt(vals["delta_discard_ci_hi"]),
+                    "sd_delta_B": _fmt(vals["sd_delta_B"]),
+                    "resolution": _fmt(vals["resolution"]),
                 }
             )
             model_bound = max(
@@ -734,6 +813,14 @@ def run_campaign(
                 abs(vals["delta_B_ci_lo"]),
                 abs(vals["delta_B_ci_hi"]),
             )
+            # Quoted separately so the paper does not apply the B-only bound
+            # to the discard null A+B.
+            discard_null_bound = max(
+                discard_null_bound,
+                abs(vals["delta_discard_ci_lo"]),
+                abs(vals["delta_discard_ci_hi"]),
+            )
+            model_resolution = max(model_resolution, vals["resolution"])
             sign_flip = (vals["B"] > 0) != (b0 > 0)
             outside = vals["delta_B_ci_lo"] < -0.20 or vals["delta_B_ci_hi"] > 0.20
             model_dependent = model_dependent or sign_flip or outside
@@ -743,6 +830,8 @@ def run_campaign(
                 "model", "model_id_exact", "model_id_rank", "B", "B_ci_lo", "B_ci_hi",
                 "discard_gain", "discard_gain_ci_lo", "discard_gain_ci_hi",
                 "delta_B", "delta_B_ci_lo", "delta_B_ci_hi",
+                "delta_discard", "delta_discard_ci_lo", "delta_discard_ci_hi",
+                "sd_delta_B", "resolution",
             ],
             [
                 [
@@ -750,12 +839,16 @@ def run_campaign(
                     r["B_ci_lo"], r["B_ci_hi"], r["discard_gain"],
                     r["discard_gain_ci_lo"], r["discard_gain_ci_hi"],
                     r["delta_B"], r["delta_B_ci_lo"], r["delta_B_ci_hi"],
+                    r["delta_discard"], r["delta_discard_ci_lo"], r["delta_discard_ci_hi"],
+                    r["sd_delta_B"], r["resolution"],
                 ]
                 for r in model_rows
             ],
         )
     headline["model_dependent"] = bool(model_dependent)
     headline["model_bound"] = _fmt(model_bound)
+    headline["discard_null_bound"] = _fmt(discard_null_bound)
+    headline["model_resolution"] = _fmt(model_resolution)
 
     if census_rows:
         _write_csv(
@@ -806,8 +899,8 @@ def run_campaign(
     if state_rows:
         _write_csv(
             summaries / "pegging_states.csv",
-            ["deal_id", "states", "memo_entries", "ms"],
-            [[r["deal_id"], r["states"], r["memo_entries"], _fmt(r["ms"])] for r in state_rows],
+            ["deal_id", "states", "memo_entries"],
+            [[r["deal_id"], r["states"], r["memo_entries"]] for r in state_rows],
         )
 
     if seat_rows:
@@ -877,7 +970,9 @@ def run_campaign(
     manifest = {
         "mode": mode,
         "master_seed": master_seed,
-        "smoke_seed": SMOKE_SEED if mode == "smoke" else None,
+        # The smoke seed is a property of the protocol, not only of smoke runs;
+        # recording it everywhere keeps the manifest self-describing.
+        "smoke_seed": SMOKE_SEED,
         "prereg_sha": prereg_sha,
         "git_commit": git_sha,
         "n_pairs": n,
@@ -905,6 +1000,8 @@ def run_campaign(
         "python": platform.python_version(),
         "numpy": np.__version__,
         "table_digests": table_digests,
+        # M and seed of the offline 91-entry tables (SPEC §3.6: M = 20,000).
+        "model_tables": model_table_metadata(),
         "config_digest": config_digest,
         "commands": {
             "mode": mode,

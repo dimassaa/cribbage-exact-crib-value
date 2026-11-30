@@ -414,6 +414,16 @@ def _model_tables() -> dict:
         return json.load(fh)
 
 
+def model_table_metadata() -> dict:
+    """Generation parameters recorded in the committed model-table file."""
+    data = _model_tables()
+    return {
+        key: {"M": data[key].get("M"), "seed": data[key].get("seed")}
+        for key in ("mu1", "mu2")
+        if key in data
+    }
+
+
 def model_table(model: str, m: int = 2000, seed: int = 20261129) -> np.ndarray:
     """Return the 91-entry rank-only table for a crib model."""
     if model in ("uniform", "mu0"):
@@ -448,7 +458,7 @@ def rank_table_from_model(model: str, m: int, seed: int) -> np.ndarray:
                 u = _opponent_discard(opp, is_dealer=True)
             else:
                 candidates = [rng.choice(np.asarray(remaining, dtype=np.int8), size=2, replace=False) for _ in range(16)]
-                u = min(candidates, key=lambda pair: _expected_crib_rank(list(d) + list(pair)))
+                u = min(candidates, key=lambda pair: _expected_crib_rank(tuple(d) + tuple(pair)))
             rest = [c for c in remaining if c not in u]
             s = int(rng.choice(np.asarray(rest, dtype=np.int8)))
             ranks = sorted(rank_of(c) for c in list(d) + list(u) + [s])
@@ -465,8 +475,18 @@ def _sample_pair_cards(a: int, b: int, rng: np.random.Generator) -> tuple[int, i
 
 
 def _expected_crib_rank(cards4: Sequence[int]) -> float:
-    """Mean rank score over all available starters, rank table only."""
-    ranks = sorted(rank_of(c) for c in cards4)
+    """Mean rank score over all available starters, rank table only.
+
+    Suits never enter the rank term, so the cached key is the sorted rank
+    multiset rather than the physical cards.  The oracle table build evaluates
+    the same rank multiset across many suit draws; without this key the cache
+    would be defeated by the suit permutations.
+    """
+    return _expected_crib_rank_ranks(tuple(sorted(rank_of(c) for c in cards4)))
+
+
+@lru_cache(maxsize=None)
+def _expected_crib_rank_ranks(ranks: tuple[int, ...]) -> float:
     counts = np.bincount(ranks, minlength=14)
     total = 0
     n = 0

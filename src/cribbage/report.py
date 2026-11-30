@@ -237,11 +237,53 @@ def write_report(summaries: Path, reports: Path, mode: str = "smoke"):
             f"<td>{html.escape(r['family'])}</td><td>{r['effect_dz']}</td></tr>"
         )
     figures = sorted((reports.parent / "figures").glob("fig*.png"))
+    n_pairs = headline.get("n_pairs", "—")
+    loss_n = 200 if mode != "smoke" else 40
+    census_n = 1000 if mode != "smoke" else 40
+    pimc_n = 1000 if mode != "smoke" else 40
+    captions = {
+        "fig01_total_gap.png": (
+            f"Total gap T in points per game with its 95% paired-bootstrap "
+            f"interval; n = {n_pairs} pairs."
+        ),
+        "fig02_decomposition.png": (
+            f"T split into A, B and C with 95% paired-bootstrap intervals; "
+            f"n = {n_pairs} pairs."
+        ),
+        "fig03_loss_distribution.png": (
+            f"ECDF of per-deal discard loss by policy level; n = {loss_n} deals; "
+            f"no interval."
+        ),
+        "fig04_keep_ev_surface.png": (
+            "Mean hand expectation U(H,K) in points per hand for keeps whose two "
+            "lowest ranks are (a,b), pooled over all 270,725 keeps; no interval."
+        ),
+        "fig05_crib_model.png": (
+            f"Hand-conditioning component B(m) in points per game with 95% "
+            f"intervals; n = {census_n} sampled hands; two models."
+        ),
+        "fig06_pegging.png": (
+            f"Pegging points per deal under greedy, exact and PIMC pegging; "
+            f"n = {n_pairs} pairs; no interval on the bars."
+        ),
+        "fig07_explorer_fallback.png": (
+            "Static explorer fallback: the 15 keep/discard rows for one documented "
+            "hand; no interval."
+        ),
+    }
     figs_html = "".join(
         f'<figure><img src="../figures/{f.name}" alt="{f.name}" style="max-width:100%">'
-        f"<figcaption>{f.name}</figcaption></figure>"
+        f"<figcaption>{html.escape(captions.get(f.name, f.name))}</figcaption></figure>"
         for f in figures
     )
+    model_line = ""
+    if "model_bound" in headline:
+        model_line = (
+            f"<p>Model bound: B-only <strong>{headline['model_bound']}</strong>; "
+            f"discard-null (A+B) bound <strong>{headline.get('discard_null_bound','—')}</strong>; "
+            f"arm resolution <strong>{headline.get('model_resolution','—')}</strong> "
+            "points per game at 2,400 pairs. Bounded, not excluded.</p>"
+        )
     title = "Cribbage exact crib value — smoke report" if mode == "smoke" else "Cribbage exact crib value — report"
     body = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>{title}</title>
@@ -253,7 +295,8 @@ th:first-child,td:first-child{{text-align:left}}figure{{margin:1.5rem 0}}figcapt
 <p>Smoke results are never findings. This report is a schema and reproducibility check; the full campaign is run separately.</p>
 <p>n_pairs = {headline.get('n_pairs','—')}; n_games = {headline.get('n_games','—')}; master seed = {headline.get('master_seed','—')}</p>
 <div class="warn">T includes pegging C. The discard-only gain is A+B. The exact policy is clairvoyant in pegging and conditional on the declared crib model; it is not perfect cribbage.</div>
-<h2>Decomposition</h2><table><thead><tr><th>component</th><th>points/game</th><th>95% CI</th><th>share</th></tr></thead><tbody>{rows_html}</tbody></table>
+{model_line}
+<h2>Decomposition (A+B is the primary result)</h2><table><thead><tr><th>component</th><th>points/game</th><th>95% CI</th><th>share</th></tr></thead><tbody>{rows_html}</tbody></table>
 <h2>Comparisons</h2><table><thead><tr><th>comparison</th><th>estimate</th><th>95% CI</th><th>adjusted CI</th><th>family</th><th>d_z</th></tr></thead><tbody>{comps_html}</tbody></table>
 <h2>Figures</h2>{figs_html}
 <p><a href="explorer.html">Open the interactive discard explorer</a> (self-contained, works from file://).</p>

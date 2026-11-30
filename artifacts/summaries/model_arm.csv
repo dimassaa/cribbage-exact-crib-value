@@ -1,3 +1,3 @@
-model,model_id_exact,model_id_rank,B,B_ci_lo,B_ci_hi,discard_gain,discard_gain_ci_lo,discard_gain_ci_hi,delta_B,delta_B_ci_lo,delta_B_ci_hi
-mu1,mu1,mu1,-0.127083,-0.281667,0.025000,-0.110000,-0.247500,0.029167,-0.107917,-0.289594,0.071250
-mu2,mu2,mu2,0.073333,-0.079167,0.224583,-0.140833,-0.337083,0.057083,0.092500,-0.085000,0.267500
+model,model_id_exact,model_id_rank,B,B_ci_lo,B_ci_hi,discard_gain,discard_gain_ci_lo,discard_gain_ci_hi,delta_B,delta_B_ci_lo,delta_B_ci_hi,delta_discard,delta_discard_ci_lo,delta_discard_ci_hi,sd_delta_B,resolution
+mu1,mu1,mu1,-0.011667,-0.167500,0.147510,-0.110000,-0.247500,0.029167,0.007500,-0.179583,0.196250,-0.079167,-0.224594,0.067917,4.664119,0.293522
+mu2,mu2,mu2,0.070417,-0.084167,0.224583,-0.140833,-0.337083,0.057083,0.089583,-0.090000,0.264177,-0.110000,-0.302917,0.078333,4.468580,0.281217

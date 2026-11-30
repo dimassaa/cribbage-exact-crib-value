@@ -9,9 +9,13 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
+
+from cribbage.stats import joint_pair_bootstrap, percentile_interval  # noqa: E402
 
 # Committed summaries carry six decimals, so a contrast recomputed from two
 # rounded cell means can differ from the rounded stored contrast by up to
@@ -70,6 +74,41 @@ def verify(outdir: Path | None = None, quick: bool = False) -> int:
         identity = decomp["A"] + decomp["B"] + decomp["C"]
         if abs(identity - decomp["T"]) > TOL:
             problems.append(f"A+B+C = {identity} != T = {decomp['T']}")
+
+        # The headline interval must be reproduced from committed inputs, not
+        # from the gitignored campaign log.  a_plus_b_pairs.csv holds the
+        # integer per-pair EG-AG series; the stored seed and resample count give
+        # the same joint percentile interval.
+        if abs(float(headline["A_plus_B"]) - (cells["EG"] - cells["AG"])) > TOL:
+            problems.append(
+                f"A+B point {headline['A_plus_B']} != EG-AG {cells['EG'] - cells['AG']}"
+            )
+        if "A+B" not in decomp:
+            problems.append("decomposition.csv has no A+B row")
+        elif abs(decomp["A+B"] - float(headline["A_plus_B"])) > TOL:
+            problems.append(f"decomposition A+B {decomp['A+B']} != headline")
+        pairs_path = summaries / "a_plus_b_pairs.csv"
+        if not pairs_path.exists():
+            problems.append(f"missing {pairs_path}")
+        else:
+            values = np.array(
+                [float(r["EG_minus_AG"]) for r in _read(pairs_path)], dtype=np.float64
+            )
+            if len(values) != int(headline["n_pairs"]):
+                problems.append(
+                    f"a_plus_b_pairs has {len(values)} rows, expected {headline['n_pairs']}"
+                )
+            expected_lo, expected_hi = percentile_interval(
+                joint_pair_bootstrap(
+                    {"ab": values},
+                    n_boot=int(headline["A_plus_B_n_boot"]),
+                    seed=int(headline["A_plus_B_seed"]),
+                )["boot"]["ab"]
+            )
+            if abs(expected_lo - float(headline["A_plus_B_ci_lo"])) > TOL:
+                problems.append(f"A+B CI lo {headline['A_plus_B_ci_lo']} != {expected_lo}")
+            if abs(expected_hi - float(headline["A_plus_B_ci_hi"])) > TOL:
+                problems.append(f"A+B CI hi {headline['A_plus_B_ci_hi']} != {expected_hi}")
     else:
         print("note: summary set is a reduced subset; skipping decomposition identity")
 
@@ -97,7 +136,17 @@ def verify(outdir: Path | None = None, quick: bool = False) -> int:
             print(f"FAIL: {problem}")
         return 1
     print(f"OK: verified {base}")
-    print(f"T={headline['T']} A={headline['A']} B={headline['B']} C={headline['C']} I={headline['I']}")
+    print(
+        f"T={headline['T']} A={headline['A']} B={headline['B']} C={headline['C']} "
+        f"I={headline['I']}"
+    )
+    if "A_plus_B" in headline:
+        print(
+            f"A+B={headline['A_plus_B']} "
+            f"CI=[{headline['A_plus_B_ci_lo']}, {headline['A_plus_B_ci_hi']}] "
+            f"n={headline['n_pairs']} seed={headline['A_plus_B_seed']} "
+            f"resamples={headline['A_plus_B_n_boot']}"
+        )
     return 0
 
 

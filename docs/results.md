@@ -6,11 +6,11 @@ are never quoted as findings. The campaign of record is the `full` mode run
 recorded in `artifacts/manifest.json`:
 
 - master seed `20261129`; Python 3.12.14; numpy 2.5.5; 12 cores.
-- config digest `e4d404147f08e286a919fd12650d7e94ed6b4b0ab3876fc7f427b2ffee60b7d1`.
-- run commit `42da9ddb55dc10fc2387f601cc00c989e7b139ad`; preregistration
+- config digest `731ee1749b8cd144ce4b782527f499435d9c4fd5eca0e4ce1ea80ef8d094f078`.
+- run commit `35b7b9a6c7c1a8658d08e0239b08a3bb6721f793`; preregistration
   commit `b3a84f3ce0c88a199051bda95a3c0f253960a3ee` (an ancestor of the run).
 - raw per-game log
-  `artifacts/raw/e4d404147f08e286a919fd12650d7e94ed6b4b0ab3876fc7f427b2ffee60b7d1.jsonl`
+  `artifacts/raw/731ee1749b8cd144ce4b782527f499435d9c4fd5eca0e4ce1ea80ef8d094f078.jsonl`
   (gitignored; never needed to read a summary).
 
 ## Experiments
@@ -22,20 +22,27 @@ games. `seed_for(master, experiment, pair, cell)` is
 
 | ID | Experiment | Command | Seed | n | Games | Wall (s) | Output files |
 |---|---|---|---|---:|---:|---:|---|
-| E1 | keep/rank tables | `make full` (stage `tables`) | none (deterministic) | 270,725 keeps; 6,188 rank rows | — | 0.68 | `summaries/tables_digest.json` |
-| E2 | main campaign, 7 cells | `make full --workers 12` | master 20261129, exp 0 (decks), exp 1 (per cell) | 15,600 pairs | 109,200 | 60.12 | `cells.csv`, `comparisons.csv`, `decomposition.csv`, `headline.json` |
+| E1 | keep/rank tables | `make full` (stage `tables`) | none (deterministic) | 270,725 keeps; 6,188 rank rows | — | 0.67 | `summaries/tables_digest.json` |
+| E2 | main campaign, 7 cells | `make full --workers 12` | master 20261129, exp 0 (decks), exp 1 (per cell) | 15,600 pairs | 109,200 | 65.81 | `cells.csv`, `comparisons.csv`, `decomposition.csv`, `headline.json` |
 | E3 | statistics | inside E2 (stage `statistics`) | integer 20261129 | 15,600 pairs, 10,000 resamples | — | 1.51 | `cells.csv`, `comparisons.csv`, `decomposition.csv` |
-| E4 | PIMC arm | `make full` (stage `pimc_arm`) | exp 2 | 1,000 pairs, 2 replicates | 3,000 (1,000 shared `AX` + 2,000 PIMC) | 251.94 | `pimc.csv` |
-| E5 | crib-model arm | `make full` (stage `model_arm`) | exp 3 | 2,400 pairs | 9,600 model-arm games + 2,400 `AG` reference games reused from E2 | 148.66 | `model_arm.csv` |
-| E6 | seat-role arm | `make full` (stage `seat_arm`) | exp 4 | 2,400 pairs | 4,800 | 6.35 | `seat_role.csv` |
-| E7 | crib-model census | `make full` (stage `census`) | exp 5 | 1,000 hands × 3 models | 3,000 model evaluations, M = 200 | 61.00 | `crib_model_sensitivity.csv` |
-| E8 | discard-loss census | `make full` (stage `discard_loss_census`) | exp 7 | 200 deals × 4 levels | 800 rows | 1.84 | `discard_loss.csv` |
-| E9 | pegging-state measurement | `make full` (stage `pegging_states`) | exp 6 | 400 deals | — | 0.22 | `pegging_states.csv` |
-| E10 | summaries, figures, report, raw log | `make full` | — | — | — | 1.80 | `summaries/*`, `figures/*`, `reports/*` |
+| E4 | PIMC arm | `make full` (stage `pimc_arm`) | exp 2 | 1,000 pairs, 2 replicates | 3,000 (1,000 shared `AX` + 2,000 PIMC) | 277.91 | `pimc.csv` |
+| E5 | crib-model arm | `make full` (stage `model_arm`) | exp 3 | 2,400 pairs; game-level M = 200, table M = 20,000 | 9,600 model-arm games + 2,400 `AG` reference games reused from E2 | 149.54 | `model_arm.csv` |
+| E6 | seat-role arm | `make full` (stage `seat_arm`) | exp 4 | 2,400 pairs | 4,800 | 5.74 | `seat_role.csv` |
+| E7 | crib-model census | `make full` (stage `census`) | exp 5 | 1,000 hands × 3 models | 3,000 model evaluations, M = 200 | 58.10 | `crib_model_sensitivity.csv` |
+| E8 | discard-loss census | `make full` (stage `discard_loss_census`) | exp 7 | 200 deals × 4 levels | 800 rows | 1.80 | `discard_loss.csv` |
+| E9 | pegging-state measurement | `make full` (stage `pegging_states`) | exp 6 | 400 deals | — | 0.20 | `pegging_states.csv` |
+| E10 | summaries, figures, report, raw log | `make full` | — | — | — | 1.76 | `summaries/*`, `figures/*`, `reports/*` |
 | E11 | prior-result validation | `make verify` / `python scripts/verify_prior_result.py` | none | 20,358,520 hands | — | 36 | console fraction; asserted by `test_martin_exact` (slow) |
-| E12 | determinism | `make test` (`test_worker_count_invariance`) | 20261132 | 300 pairs | 600 per run | fast-suite | temp dirs only |
+| E12 | determinism | `make test` (`test_worker_count_invariance`, `test_state_summaries_are_deterministic...`) | 20261132 | 300 pairs; 20 pairs with 6 state deals | 600 + 40 | fast-suite | temp dirs only |
 
-Total campaign wall time: **534.85 s = 8.9 min** on 12 cores (cap 15 min).
+The two committed 91-entry model tables are built offline by
+`make model-tables` at SPEC §3.6's M = 20,000 draws per entry; the build took
+256.07 s for μ1 and 333.05 s for μ2 on this machine. `make full` does not
+rebuild them: it loads the committed JSON, hashes it, and records M and the seed
+in `tables_digest.json`/`manifest.json`. The offline cost is therefore outside
+the campaign wall time below.
+
+Total campaign wall time: **563.78 s = 9.4 min** on 12 cores (cap 15 min).
 Total evaluated games: 109,200 + 3,000 + 9,600 + 4,800 = **126,600**, plus the
 census/state deals above.
 
@@ -45,30 +52,33 @@ From `artifacts/manifest.json["timings"]` (seconds):
 
 | Stage | Wall |
 |---|---:|
-| tables | 0.681519 |
-| main_campaign | 60.117401 |
-| statistics | 1.510021 |
-| pimc_arm | 251.943987 |
-| model_arm | 148.662565 |
-| seat_arm | 6.347061 |
-| census | 61.004596 |
-| discard_loss_census | 1.840041 |
-| pegging_states | 0.215218 |
-| summaries | 0.581617 |
-| figures | 1.125468 |
-| report | 0.004462 |
-| raw_log | 0.084744 |
-| **total** | **534.852162** |
+| tables | 0.673542 |
+| main_campaign | 65.810148 |
+| statistics | 1.477571 |
+| pimc_arm | 277.914975 |
+| model_arm | 149.537727 |
+| seat_arm | 5.739468 |
+| census | 58.103746 |
+| discard_loss_census | 1.800304 |
+| pegging_states | 0.203568 |
+| summaries | 0.569374 |
+| figures | 1.100380 |
+| report | 0.004574 |
+| raw_log | 0.085930 |
+| unattributed overhead | 0.763557 |
+| **total** | **563.784866** |
 
-The smoke path (`make smoke`, 150 pairs, one worker) measured **14.74 s** in
-`artifacts/smoke/manifest.json`, against the 180 s cap. The full run is also
-under its cap by 6.1 minutes.
+The listed stages sum to 563.021308 s; the remaining 0.763557 s is process
+overhead outside the marked stages. The smoke path (`make smoke`, 150 pairs, one
+worker) measured **14.48 s** in `artifacts/smoke/manifest.json`, against the
+180 s cap. The full run is under its cap by 5.6 minutes.
 
 ## Headline
 
 Estimator: mean of the per-pair contrast; joint paired percentile bootstrap,
 10,000 resamples; n = 15,600 pairs. Source: `summaries/comparisons.csv`,
-`summaries/decomposition.csv`, `summaries/headline.json`.
+`summaries/decomposition.csv`, `summaries/headline.json` and, for the `A+B`
+interval, `summaries/a_plus_b_pairs.csv`.
 
 Exact crib/discard modelling does **not** measurably improve play over the
 baseline. The discard-only gain is `A + B = −0.013718` points per game (95% CI
@@ -100,9 +110,10 @@ interval for `A + B`. `C` is large and its interval is far from zero. Of the
 total, 100.2% is pegging and the discard-only gain is −0.013718.
 
 The discard null is conditional on the declared uniform crib model. The
-sensitivity arm bounds the observed model dependence at 0.289594 points per
-game, but at 2,400 pairs it resolves only a model-induced change of 0.63 points
-per game or larger; smaller dependence is unresolved, not excluded.
+sensitivity arm bounds the observed change in the hand-conditioning component
+`B` at 0.264177 points per game and the change in the discard null `A + B` at
+0.302917; at 2,400 pairs its realised 80%-power `delta_B` resolution is 0.293522
+points per game, so a smaller `B` change is unresolved, not excluded.
 
 ### Cell means
 
@@ -163,22 +174,29 @@ below the noise threshold; the M = 64 re-run did not fire.
 
 Source: `summaries/model_arm.csv`, `summaries/crib_model_sensitivity.csv`. The
 game arm is model-matched: `D_exact(m)` vs `D_rank(m)` with the same m in both
-arms. `B(μ0)` is the primary `B` from `decomposition.csv`.
+arms. `B(μ0)` is the primary `B` from `decomposition.csv`. The paired changes
+`delta_B` and `delta_(A+B)` subtract the primary per-pair series restricted to
+the same 2,400 pairs (subset means `B(μ0) = −0.019167` and
+`A(μ0)+B(μ0) = −0.030833`), not the full-sample 0.018462/−0.013718; the interval
+is the paired contrast.
 
-| Model | `B(m)` | 95% CI | discard gain `A(m)+B(m)` | 95% CI | `delta_B` | 95% CI |
-|---|---:|---|---:|---|---:|---|
-| μ1 self-interested | −0.127083 | [−0.281667, 0.025000] | −0.110000 | [−0.247500, 0.029167] | −0.107917 | [−0.289594, 0.071250] |
-| μ2 adversarial oracle | 0.073333 | [−0.079167, 0.224583] | −0.140833 | [−0.337083, 0.057083] | 0.092500 | [−0.085000, 0.267500] |
+| Model | `B(m)` | 95% CI | `A(m)+B(m)` | 95% CI | `delta_B` | 95% CI | `delta_(A+B)` | 95% CI | resolution |
+|---|---:|---|---:|---|---:|---|---:|---:|
+| μ1 self-interested | −0.011667 | [−0.167500, 0.147510] | −0.110000 | [−0.247500, 0.029167] | 0.007500 | [−0.179583, 0.196250] | −0.079167 | [−0.224594, 0.067917] | 0.293522 |
+| μ2 adversarial oracle | 0.070417 | [−0.084167, 0.224583] | −0.140833 | [−0.337083, 0.057083] | 0.089583 | [−0.090000, 0.264177] | −0.110000 | [−0.302917, 0.078333] | 0.281217 |
 
-`model_bound = max_m max(|delta_B_ci_lo|, |delta_B_ci_hi|) = 0.289594`;
-`model_dependent = true` because μ1's `B` changes sign relative to μ0. The arm
-was sized to resolve a change of 0.63 points per game at 2,400 pairs, so the
-dependence is bounded at 0.289594 but a smaller dependence is unresolved, not
-absent. The decision census (1,000 hands, stratified 500 dealer / 500
-non-dealer) found argmax changes on 154 hands for μ1 (15.4%) and 195 for μ2
-(19.5%), with mean per-deal EV losses of 0.037104 and 0.051926; the column
-`loss_per_game` averages 0.331340 and 0.463698. The census is descriptive and
-has no pass/fail gate.
+`model_bound = max_m max(|delta_B_ci_lo|, |delta_B_ci_hi|) = 0.264177` bounds the
+hand-conditioning component only; the discard-null change is separately
+`discard_null_bound = max_m max(|delta_(A+B)_ci_lo|, |delta_(A+B)_ci_hi|) =
+0.302917`. `model_dependent = true`: μ1's `B` is negative while the full-sample
+primary `B` is positive (a sign change); the paired `delta_B` against the
+same-pair primary is 0.007500. The realised 80%-power `delta_B` resolution is
+0.293522 at 2,400 pairs, so a smaller `B` change is unresolved, not absent; the
+`A+B` bound is not separately powered. The decision census (1,000 hands,
+stratified 500 dealer / 500 non-dealer) found argmax changes on 154 hands for μ1
+(15.4%) and 195 for μ2 (19.5%), with mean per-deal EV losses of 0.037104 and
+0.051926; the column `loss_per_game` averages 0.331340 and 0.463698. The census
+is descriptive and has no pass/fail gate.
 
 ## Discard-loss census
 
@@ -195,11 +213,13 @@ uniform-model objective in points per deal.
 ## Pegging-state measurement
 
 Source: `summaries/pegging_states.csv`; 400 sampled deals. Mean 445.64 states,
-median 421.5, 95th percentile 758.2, maximum 1,524; mean solve time 0.534 ms,
-maximum 3.915 ms. The exhaustive legal rank-matchup enumeration gives maximum
-2,229 states (spec §4.3), so the per-deal cost bound is not a sample artifact.
-Measured pegging share of campaign core time is about 7.6%, below the 20%
-fallback threshold.
+median 421.5, 95th percentile 758.2, maximum 1,524. The file stores only the
+deterministic state counts; the stage wall time (0.203568 s for 400 deals, i.e.
+about 0.509 ms per deal including sampling overhead) is in
+`manifest.json["timings"]`, so the summary remains byte-identical across reruns.
+The exhaustive legal rank-matchup enumeration gives maximum 2,229 states (spec
+§4.3), so the per-deal state bound is not a sample artifact. Measured pegging
+share of campaign core time is about 7.6%, below the 20% fallback threshold.
 
 ## Seat-role arm (descriptive)
 
@@ -232,9 +252,9 @@ role interaction. The confirmatory design measures seat 0 only.
 | R2 | alternative metrics | win rate 0.913269 [0.908846, 0.917566]; margin 24.736026; component-level win rates not produced | agrees on sign for `T`; partial |
 | R2′ | scripted vs adaptive greedy | **not run**; no `AG_script` summary | deviation |
 | R3 | own-points vs net-differential pegging | **not run**; no alternative-objective summary | deviation |
-| R4 | crib model | `B(μ1)` sign change; `B(μ2)` same sign; bound 0.289594; resolution 0.63 | dependence not excluded; bounded |
+| R4 | crib model | `B(μ1)` sign change vs the full-sample primary; `B(μ2)` same sign; `B` bound 0.264177; `A+B` bound 0.302917; `delta_B` resolution 0.293522 | dependence not excluded; bounded |
 | R5 | PIMC | gap (clairvoyant minus PIMC) 2.875500, replicate envelope [2.450000, 3.316000]; implied PIMC pegging 3.146679; replicate difference 0.099 | agrees; inflation not "substantial" by H6 |
-| R6 | determinism | 1 vs 4 workers on 300 pairs: identical SHA-256 for summaries and figures | agrees |
+| R6 | determinism | 1 vs 4 workers on 300 pairs and a `state_deals > 0` run: identical SHA-256 for summaries and figures; no timing column is stored in a summary | agrees |
 
 ## Deviations from the spec and their effect
 
@@ -263,8 +283,8 @@ role interaction. The confirmatory design measures seat 0 only.
    `AG` scores already computed in the main campaign on the same pairs. Effect:
    none on the contrast (same pairs, same `AG` stream), and the manifest states
    `ag_base = "main_campaign"`.
-5. **Runtime.** The full campaign finished in 534.85 s, faster than the 620 s
-   planning estimate; the smoke path in 14.74 s, faster than the 126 s plan.
+5. **Runtime.** The full campaign finished in 563.78 s, faster than the 620 s
+   planning estimate; the smoke path in 14.48 s, faster than the 126 s plan.
    No cap was exceeded, so no fallback was triggered.
 6. **`n_games` in the manifest** is 109,200 = 15,600 × 7 (main campaign only).
    The auxiliary arms add 17,400 games (3,000 + 9,600 + 4,800), for 126,600
@@ -283,22 +303,23 @@ role interaction. The confirmatory design measures seat 0 only.
 ## Traceability
 
 Every number in `README.md` and `ARTICLE.md` is produced by one of the commands
-above and appears in a committed summary, with one disclosed exception: the
-`A + B` interval is a paired bootstrap over the per-pair `EG − AG` scores from
-the campaign log with the same seed and estimator as the other contrasts
-(`seed 20261129`, 10,000 resamples); it is not persisted in `summaries/`
-because `artifacts/raw/` is gitignored. `make full` reproduces it. The implied
-PIMC values are arithmetic on `C`, `T` and the committed gap. This table is the
-authority; the documentation test does not parse prose for numbers.
+above and appears in a committed summary. The `A + B` interval is a paired
+percentile bootstrap over the 15,600 per-pair `EG − AG` integer scores in
+`summaries/a_plus_b_pairs.csv`; `headline.json` stores the value, both interval
+ends, the seed `20261129` and the 10,000-resample count, and `make verify`
+recomputes the interval from that file. `decomposition.csv` carries an `A+B`
+row. The implied PIMC values are arithmetic on `C`, `T` and the committed gap.
+This table is the authority; `tests/test_docs.py` also checks that the headline
+literals in the prose match the committed summary.
 
 | Claim | Value as written | Source | Command |
 |---|---|---|---|
-| headline primary result `A + B` | −0.013718, CI [−0.065897, 0.038591] | `headline.json:A_plus_B`; interval recomputed from campaign per-pair `EG − AG` (not persisted) | `make full` |
+| headline primary result `A + B` | −0.013718, CI [−0.065897, 0.038591] | `headline.json:A_plus_B*`; `decomposition.csv:A+B`; `a_plus_b_pairs.csv` | `make full`, `make verify` |
 | headline `T` | 6.008462, CI [5.866599, 6.151096] | `headline.json:T,T_ci_lo,T_ci_hi`; `decomposition.csv` | `make full` |
 | `A` | −0.032179, CI [−0.081603, 0.020580] | `decomposition.csv:A` | `make full` |
 | `B` | 0.018462, CI [−0.027694, 0.063784] | `decomposition.csv:B`; adjusted in `comparisons.csv` | `make full` |
 | `C` | 6.022179, CI [5.883200, 6.166667] | `decomposition.csv:C`; adjusted in `comparisons.csv` | `make full` |
-| `A + B` | −0.013718 | `headline.json:A_plus_B` | `make full` |
+| `A + B` | −0.013718, CI [−0.065897, 0.038591] | `headline.json:A_plus_B,ci_*`; `a_plus_b_pairs.csv` | `make verify` |
 | `I` | −0.010449, CI [−0.055518, 0.035260] | `decomposition.csv:I` | `make full` |
 | `C/T` | 1.002283, CI [0.993589, 1.011053] | `headline.json:share_C*`; `decomposition.csv` | `make full` |
 | n pairs / games | 15,600 / 109,200 | `manifest.json:n_pairs,n_games`; `headline.json` | `make full` |
@@ -309,8 +330,10 @@ authority; the documentation test does not parse prose for numbers.
 | PIMC pegging, implied | 3.146679 | `C − pimc_gap`; no interval stored | arithmetic |
 | PIMC total gain, implied | 3.132962 | `T − pimc_gap`; no interval stored | arithmetic |
 | PIMC replicates | 2.826, 2.925; acceptance 12.70% | `pimc.csv` | `make full` |
-| model `B(m)`, `delta_B` | see model table | `model_arm.csv` | `make full` |
-| model bound | 0.289594 | `headline.json:model_bound`; max of `model_arm.csv:delta_B_ci_lo/hi` | `make full` |
+| model `B(m)`, `delta_B`, `delta_(A+B)`, resolution | see model table | `model_arm.csv` | `make full` |
+| model bound, `B` only | 0.264177 | `headline.json:model_bound`; max of `model_arm.csv:delta_B_ci_lo/hi` | `make full` |
+| model bound, discard null `A+B` | 0.302917 | `headline.json:discard_null_bound`; max of `model_arm.csv:delta_discard_ci_lo/hi` | `make full` |
+| model resolution | 0.293522 | `headline.json:model_resolution`; `model_arm.csv:resolution` | `make full` |
 | census changes | 154/1,000, 195/1,000 | `crib_model_sensitivity.csv` | `make full` |
 | discard loss | see table | `discard_loss.csv` | `make full` |
 | pegging states | mean 445.64, max 1,524; 2,229 exhaustive | `pegging_states.csv`; spec §4.3 | `make full` |

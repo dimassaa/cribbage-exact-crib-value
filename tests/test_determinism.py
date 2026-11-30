@@ -38,10 +38,27 @@ def test_seed_spawn_keys_unique():
 
 
 def test_smoke_under_three_minutes(tmp_path):
+    """Run the real 150-pair smoke path, not a shrunken stand-in."""
     started = time.perf_counter()
-    run_campaign("smoke", workers=1, n_pairs=12, outdir=tmp_path / "smoke")
+    run_campaign("smoke", workers=1, outdir=tmp_path / "smoke")
     elapsed = time.perf_counter() - started
     assert elapsed < 180.0
+
+
+def test_state_summaries_are_deterministic_with_timing_free_columns(tmp_path):
+    """state_deals > 0 must still produce byte-identical summaries.
+
+    The old pegging_states.csv carried a wall-clock `ms` column, so this path
+    differed on every rerun while the state_deals = 0 determinism test passed.
+    """
+    one = tmp_path / "one"
+    four = tmp_path / "four"
+    run_campaign("determinism", workers=1, n_pairs=20, state_deals=6, outdir=one)
+    run_campaign("determinism", workers=4, n_pairs=20, state_deals=6, outdir=four)
+    h1 = _hash_tree(one / "summaries")
+    h4 = _hash_tree(four / "summaries")
+    assert "pegging_states.csv" in h1
+    assert h1 == h4
 
 
 def test_reduction_uses_pair_order():

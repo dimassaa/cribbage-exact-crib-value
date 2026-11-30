@@ -11,6 +11,9 @@ external rule source to read the code.
 - Deal six cards to each player one at a time, seat 0 first; each discards two
   face down; the starter is the first card of the remaining 40-card stock, so it
   is never among the 12 dealt cards. Seat 0 deals first and the deal alternates.
+  ACC 2025 rule 1.5.b starts distribution with the pone; the declared variant
+  starts with seat 0. Under a uniform shuffle the distribution of the two hands
+  is unchanged, so this is a convention, not a bias.
 - Show order is normative (ACC 1.5.f): non-dealer hand, dealer hand, dealer crib,
   with the 121 check after every single award. The game ends the instant a total
   reaches 121; no later award is made.
