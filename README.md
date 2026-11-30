@@ -1,36 +1,176 @@
 # cribbage-exact-crib-value
 
-Exact crib valuation and exact best-response pegging against the documented
-`D_add + P_greedy` human baseline on shared paired deals. This is **not**
-perfect cribbage: the exact policy is clairvoyant in pegging and conditional on
-one declared crib model.
+**Question.** In two-player six-card cribbage to 121, how many points per game
+does a player gain by replacing Schell's static crib table and greedy pegging
+with an exact conditional crib evaluation under a declared uniform
+opponent-discard model and exact best-response pegging, against the documented
+`D_add + P_greedy` baseline — and how does that gain split into the table/model
+change, crib hand conditioning, and pegging?
 
-On `{{N}}` shared paired deals against `D_add + P_greedy`, switching to an
-exact, uniform-model, clairvoyant crib evaluator plus exact best-response
-pegging gains `{{T}}` points per game (95% CI `[{{T_LO}}, {{T_HI}}]`). The total
-includes pegging: `{{A}}` is the table/model change, `{{B}}` is crib hand
-conditioning (`{{B_LO}}` to `{{B_HI}}`), and `{{C}}` is exact pegging (`{{C_LO}}`
-to `{{C_HI}}`); the discard-only gain is `{{A_PLUS_B}}`. Crib-model dependence is
-bounded at `{{MODEL_BOUND}}` points per game, not excluded.
+**Headline.** On **15,600** shared paired deals (**109,200** games) against
+`D_add + P_greedy`, that switch gains **6.008 points per game** (95% CI
+[5.867, 6.151]). The total is `T = A + B + C`: the table/model change `A` is
+**−0.032** points per game (95% CI [−0.082, 0.021]), crib hand conditioning `B`
+is **0.018** ([−0.028, 0.064]), and pegging `C` is **6.022** ([5.883, 6.167]).
+The discard-only gain is `A + B = −0.014` points per game. On these deals the
+measured gain is therefore a pegging gain, not a discard gain.
 
-![Decomposition](artifacts/smoke/figures/fig02_decomposition.png)
+The repository description, identical to the GitHub description:
+
+> Exact crib valuation and exact best-response pegging against the documented
+> `D_add + P_greedy` human baseline on shared paired deals; not perfect cribbage.
+
+## What this is / what it is not
+
+This is a paired measurement of the exact crib evaluator plus exact pegging
+against one named human baseline, with an exact additive decomposition
+(`T = A + B + C`) computed on one shared set of deals. The crib expectation is
+exact under an explicit, declared uniform model of the opponent's discard. The
+hand-expectation term is exact over all 46 starters, using a table over all
+270,725 keeps. The pegging solver is an exact best response to the fixed greedy
+opponent. All intervals are paired bootstraps over deals.
+
+This is **not** perfect cribbage, and it is not a discard-only result. Three
+limits matter more than the rest. First, the exact pegging policy is
+**clairvoyant**: it sees the opponent's remaining cards, so `C` is an upper
+bound on legally informed pegging play, not a human-attainable skill estimate.
+A PIMC arm that uses only public information and the declared model puts the
+clairvoyance gap at **2.876 points per game** (95% CI [2.450, 3.316]); under the
+preregistered rule the pegging component is not labelled substantially
+inflated, so this is the reported inflation bound, not a replacement value.
+Second, the crib model is an assumption: the headline is conditional on it, and
+the sensitivity arm bounds the dependence rather than excluding it. Third, the
+opponent is fixed at `D_add + P_greedy`, the focal player is always the first
+dealer, and score-state-dependent play is out of scope. A reader must not infer
+that 6.01 points per game is what a human gains by playing "perfectly".
 
 ## Reproduce
 
 ```sh
-make setup
-make test
-make smoke     # <= 3 min on one core; writes artifacts/smoke/
-make verify
-make full      # controller only
+make setup     # uv venv + numpy, pytest, matplotlib
+make test      # pytest, fast suite (slow prior-result test excluded)
+make smoke     # 150 pairs, one core; schema/reproducibility check
+make full      # 15,600 pairs, 12 workers (the campaign of record)
+make verify    # recompute the headline and prior result from committed inputs
 ```
 
-The smoke artifacts are schema checks and are never quoted as findings. The
-full campaign is run by the controller after Phase A.
+Measured wall time on the reference machine (12 cores, Python 3.12, numpy 2.5.5):
+`make smoke` **14.7 s** (cap 180 s), `make full` **534.9 s = 8.9 min** (cap
+15 min), `make verify` about **36 s** (dominated by the exact prior-result
+check), `make test` about **19 s**. The full run's stage timings are in the table below.
+
+| Stage | Wall time (s) |
+|---|---:|
+| tables (keep table, rank table) | 0.68 |
+| main campaign, 15,600 × 7 games | 60.12 |
+| statistics, 10,000 bootstrap resamples | 1.51 |
+| PIMC arm, 1,000 pairs | 251.94 |
+| crib-model arm, 2,400 pairs | 148.66 |
+| seat-role arm, 2,400 pairs | 6.35 |
+| crib-model census, 1,000 hands | 61.00 |
+| discard-loss census, 200 deals | 1.84 |
+| pegging-state measurement, 400 deals | 0.22 |
+| summaries, figures, report, raw log | 1.80 |
+| **total** | **534.85** |
+
+Artifact map:
+
+| Path | Content |
+|---|---|
+| `artifacts/manifest.json` | seed, versions, cells, config digest, table digests, commands, timings |
+| `artifacts/summaries/headline.json` | every number quoted here |
+| `artifacts/summaries/cells.csv` | seven cell means with intervals |
+| `artifacts/summaries/decomposition.csv` | `T`, `A`, `B`, `C`, `I` and shares |
+| `artifacts/summaries/comparisons.csv` | contrasts, raw and Holm-adjusted intervals |
+| `artifacts/summaries/model_arm.csv` | model-matched `B(m)` and `delta_B` |
+| `artifacts/summaries/pimc.csv` | two PIMC replicates and the clairvoyance gap |
+| `artifacts/summaries/crib_model_sensitivity.csv` | 1,000-hand decision census |
+| `artifacts/summaries/discard_loss.csv` | per-deal discard loss by policy level |
+| `artifacts/summaries/pegging_states.csv` | solver states and time per sampled deal |
+| `artifacts/figures/fig01…fig07` | the seven committed figures |
+| `artifacts/reports/index.html` | static report, no external requests |
+| `artifacts/reports/explorer.html` | interactive discard ranker with model and role labels |
+
+![Decomposition](artifacts/figures/fig02_decomposition.png)
+
+*Figure 2.* The total gap `T` and its three components in points per game, with
+95% paired-bootstrap intervals; n = 15,600 paired deals. `A + B` is the
+discard-only gain; `C` is pegging.
+
+## Results
+
+| Quantity | Estimate (points/game) | 95% CI | n |
+|---|---:|---|---|
+| `T` exact evaluator + exact pegging vs baseline | 6.008462 | [5.866599, 6.151096] | 15,600 pairs / 109,200 games |
+| `A` table/model change (Schell → uniform rank table) | −0.032179 | [−0.081603, 0.020580] | 15,600 pairs |
+| `B` crib hand conditioning at fixed model | 0.018462 | [−0.027694, 0.063784] | 15,600 pairs |
+| `C` pegging (greedy → exact best response) | 6.022179 | [5.883200, 6.166667] | 15,600 pairs |
+| `A + B` discard-only gain | −0.013718 | — | 15,600 pairs |
+| `C / T` pegging share | 1.002283 | [0.993589, 1.011053] | 15,600 pairs |
+| Clairvoyance gap (`C_clair − C_pimc`) | 2.875500 | [2.450000, 3.316000] | 1,000 pairs, two replicates |
+| Crib-model dependence bound | 0.289594 | — | 2,400 pairs, two models |
+| Focal win rate under `EX` vs `AG` | 0.913269 | [0.908846, 0.917566] | 15,600 games |
+
+Precision: the realised 80%-power MDE at this n is 0.206 points per game for
+`T`, 0.072 for `B`, and 0.227 for `C` (from the observed paired SDs 9.205,
+2.904 and 9.181). Both `A` and `B` are null results with intervals that cross
+zero: the table/model change and hand conditioning are not distinguishable from
+zero at this n, while `C` is large and clear. The exact identity holds per pair,
+so the components sum to `T` by construction.
+
+**Robustness verdicts.**
+
+| Check | Result | Verdict |
+|---|---|---|
+| R2 alternative metrics | win rate 91.33% [90.88%, 91.76%]; mean margin 24.736 points/game (point estimate) | agrees in sign with `T`; component-level win rates were not produced |
+| R4 crib model | `B(μ1) = −0.127` [−0.282, 0.025], `B(μ2) = 0.073` [−0.079, 0.225]; `delta_B` intervals [−0.290, 0.071] and [−0.085, 0.268] | dependence **not excluded**; bound 0.2896 |
+| R5 PIMC | gap 2.876 [2.450, 3.316]; replicates 2.826 and 2.925 | clairvoyance does not trigger the "substantially inflated" rule |
+| R6 determinism | 1 vs 4 workers, 300 pairs: identical SHA-256 for every summary and figure | agrees |
+| R1 independent seed split | not run in this campaign | **deviation**; see `docs/results.md` |
+| R2′ scripted vs adaptive greedy | not run in this campaign | **deviation**; see `docs/results.md` |
+| R3 own-points vs net-differential pegging | not run in this campaign | **deviation**; see `docs/results.md` |
+
+**Crib-model dependence, plainly.** The model arm re-runs the hand-conditioning
+contrast under a self-interested opponent model (μ1) and an adversarial-oracle
+bound (μ2), with both arms of each contrast using the same model. Under μ1 the
+point estimate of `B` changes sign; under μ2 it stays positive. The largest
+absolute end of a `delta_B` interval is **0.289594** points per game. That is a
+bound on what this arm observed, not proof that the model does not matter. The
+arm was sized to resolve a change of **0.63 points per game** at 2,400 pairs, so
+a model-induced change smaller than that would be unresolved even if present.
+The decision-level census is consistent with movement: switching μ0 → μ1 changes
+the chosen discard on 154 of 1,000 sampled hands, and μ0 → μ2 on 195 of 1,000.
+The honest statement is: crib-model dependence is bounded at 0.289594 points per
+game at this precision, and not excluded.
+
+**Validation.** Independently of the game path, the scorer reproduces Martin's
+exact upper bound: 7,767,205,480 / 936,491,920 = 8.293937528046…, i.e.
+**8.293938** at six decimals, over all 20,358,520 six-card hands. The pegging
+fixture erratum is fixed: the sequence `6,7,8,10` scores `[0,0,3,2]` (the 6-7-8
+suffix is a run of three, then 31 scores 2), not the earlier `[0,0,0,2]`.
 
 ## Limitations
 
-The claim is the exact crib value and pegging change against a named baseline
-under one declared crib model, not perfect cribbage. Pegging is clairvoyant; the
-PIMC arm prices that assumption. Score-state-dependent play, equilibrium
-pegging, muggins, skunk stakes and matches are out of scope.
+1. **Clairvoyant pegging.** `C` sees the opponent's remaining cards. It is an
+   upper bound on legally informed play, not attainable skill, and it is a best
+   response to one fixed greedy opponent rather than an equilibrium value. The
+   PIMC gap of 2.876 points per game [2.450, 3.316] prices the assumption but
+   does not remove it.
+2. **One crib model, bounded dependence.** The headline is conditional on the
+   uniform opponent-discard model. The sensitivity arm bounds the observed
+   dependence at 0.289594 points per game but resolves only changes of 0.63 or
+   larger at 2,400 pairs; model dependence below that is unresolved, not absent.
+3. **One baseline, one seat, no score state.** The opponent is always
+   `D_add + P_greedy`; the focal player is always the first dealer; play does
+   not condition on the score. The seat-role arm is descriptive (8.210 [7.789,
+   8.640] as first non-dealer) and is in no family. Match rules, muggins and
+   skunk stakes are out of scope, so the numbers do not transfer to match play.
+
+## Links
+
+- [ARTICLE.md](ARTICLE.md) — the mini-paper
+- [docs/preregistration.md](docs/preregistration.md) — frozen design and hypotheses
+- [docs/method.md](docs/method.md) — rules, policies and modelling costs
+- [docs/results.md](docs/results.md) — every experiment, timing and traceability table
+- [docs/references.md](docs/references.md) — verified citations with fetch dates
+- [LICENSE](LICENSE) — MIT, DimAss, 2026

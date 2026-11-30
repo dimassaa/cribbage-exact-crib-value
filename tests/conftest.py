@@ -8,6 +8,7 @@ from cribbage.cards import card_id
 
 ROOT = Path(__file__).resolve().parents[1]
 SMOKE = ROOT / "artifacts" / "smoke"
+FINAL = ROOT / "artifacts"
 
 
 def C(text: str) -> int:

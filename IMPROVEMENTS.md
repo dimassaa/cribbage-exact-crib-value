@@ -57,3 +57,9 @@ dropped.
    95% intervals for the mean. The verify gate's tolerance was raised from
    1e-6 to 2e-6 because the committed summaries carry six decimals and a
    contrast recomputed from two rounded cell means can differ by 1.5e-6.
+10. **Three robustness checks not run — Phase C deviation.** R1 (odd/even seed
+    split), R2′ (scripted versus adaptive greedy) and R3 (own-points versus
+    net-differential pegging) have no committed summary and were not run in the
+    final campaign. The README, ARTICLE §6 and `docs/results.md` report this as
+    a deviation; no weaker substitute claim is made. Running them requires a
+    new campaign arm, which Phase C forbids.

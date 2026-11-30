@@ -1,5 +1,12 @@
-"""Headline regression, figure provenance, explorer self-containment and the
-anti-artefact test that can fail on a hidden crib-model dependence."""
+"""Headline regression on the committed full-campaign summaries.
+
+The values below are the final artefacts of the campaign of record.  The
+explicit tolerances catch a sign error in the dealer/pone crib convention, a
+change to the tie-break, a silent change of crib model, a change in the
+pegging sign convention, or an accidental change of n.  The decomposition is
+also recomputed from the cell means, so a hand-edited `headline.json` cannot
+pass on its own.
+"""
 
 from __future__ import annotations
 
@@ -9,9 +16,51 @@ from pathlib import Path
 
 from PIL import Image
 
-from conftest import ROOT, SMOKE
+from conftest import FINAL, ROOT
 
-TOL = 1e-6
+# Six-decimal storage tolerance for a contrast recomputed from rounded cell
+# means; the smallest quoted effect is 0.018, so this cannot hide a real change.
+TOL = 2e-6
+
+# Final committed values, read from artifacts/summaries/headline.json.
+PINNED = {
+    "T": 6.008462,
+    "A": -0.032179,
+    "B": 0.018462,
+    "C": 6.022179,
+    "I": -0.010449,
+    "share_C": 1.002283,
+    "model_bound": 0.289594,
+    "pimc_gap": 2.875500,
+    "win_rate_T": 0.913269,
+    "margin_T": 24.736026,
+    "mde_T": 0.206468,
+    "mde_B": 0.071688,
+    "mde_C": 0.226625,
+    "sigma_T": 9.204728,
+    "sigma_B": 2.904253,
+    "sigma_C": 9.181072,
+    "seat_role_diff": 8.210000,
+}
+PINNED_CI = {
+    "T": (5.866599, 6.151096),
+    "A": (-0.081603, 0.020580),
+    "B": (-0.027694, 0.063784),
+    "C": (5.883200, 6.166667),
+    "I": (-0.055518, 0.035260),
+    "share_C": (0.993589, 1.011053),
+    "pimc_gap": (2.450000, 3.316000),
+    "win_rate_T": (0.908846, 0.917566),
+}
+PINNED_CELLS = {
+    "AG": 114.124423,
+    "AX": 120.132692,
+    "RG": 114.092244,
+    "RX": 120.124872,
+    "EG": 114.110705,
+    "EX": 120.132885,
+    "HG": 113.060769,
+}
 
 
 def _read(path: Path) -> list[dict]:
@@ -19,10 +68,21 @@ def _read(path: Path) -> list[dict]:
         return list(csv.DictReader(fh))
 
 
+def _headline() -> dict:
+    return json.loads((FINAL / "summaries" / "headline.json").read_text(encoding="utf-8"))
+
+
 def test_headline_values_match_summary():
-    headline = json.loads((SMOKE / "summaries" / "headline.json").read_text(encoding="utf-8"))
-    cells = {r["cell"]: float(r["mean"]) for r in _read(SMOKE / "summaries" / "cells.csv")}
-    decomp = {r["component"]: float(r["estimate"]) for r in _read(SMOKE / "summaries" / "decomposition.csv")}
+    headline = _headline()
+    cells = {r["cell"]: float(r["mean"]) for r in _read(FINAL / "summaries" / "cells.csv")}
+    decomp = {
+        r["component"]: float(r["estimate"])
+        for r in _read(FINAL / "summaries" / "decomposition.csv")
+    }
+
+    for cell, value in PINNED_CELLS.items():
+        assert abs(cells[cell] - value) < TOL, cell
+
     expected = {
         "T": cells["EX"] - cells["AG"],
         "A": cells["RG"] - cells["AG"],
@@ -31,24 +91,66 @@ def test_headline_values_match_summary():
         "I": (cells["EX"] - cells["EG"]) - (cells["RX"] - cells["RG"]),
     }
     for name, value in expected.items():
-        assert abs(decomp[name] - value) < TOL
-        assert abs(float(headline[name]) - value) < TOL
+        assert abs(decomp[name] - value) < TOL, name
+        assert abs(float(headline[name]) - value) < TOL, name
+        assert abs(float(headline[name]) - PINNED[name]) < 1e-6, name
+        assert abs(decomp[name] - PINNED[name]) < 1e-6, name
+
     assert abs(decomp["A"] + decomp["B"] + decomp["C"] - decomp["T"]) < TOL
-    share = expected["C"] / expected["T"]
-    assert abs(float(headline["share_C"]) - share) < TOL
+    assert abs(float(headline["A_plus_B"]) - (PINNED["A"] + PINNED["B"])) <= 1.5e-6
+    assert abs(float(headline["share_C"]) - expected["C"] / expected["T"]) < TOL
+
+    for name, value in PINNED.items():
+        if name in ("T", "A", "B", "C", "I", "share_C"):
+            continue
+        assert abs(float(headline[name]) - value) < 1e-6, name
+
+    assert int(headline["n_pairs"]) == 15_600
+    assert int(headline["n_games"]) == 109_200
+    assert int(headline["master_seed"]) == 20_261_129
+    assert headline["mode"] == "full"
+
+
+def test_headline_intervals_contain_estimates():
+    headline = _headline()
+    for name, (lo, hi) in PINNED_CI.items():
+        assert abs(float(headline[f"{name}_ci_lo"]) - lo) < 1e-6, name
+        assert abs(float(headline[f"{name}_ci_hi"]) - hi) < 1e-6, name
+        assert lo <= float(headline[name]) <= hi, name
+    # The family-P decision intervals are wider than the raw 95% intervals.
+    rows = {r["comparison"]: r for r in _read(FINAL / "summaries" / "comparisons.csv")}
+    for name in ("B", "C"):
+        raw = float(rows[name]["ci_hi"]) - float(rows[name]["ci_lo"])
+        adj = float(rows[name]["adjusted_hi"]) - float(rows[name]["adjusted_lo"])
+        assert adj > raw, name
+
+
+def test_pimc_and_model_arm_reconcile():
+    headline = _headline()
+    pimc = _read(FINAL / "summaries" / "pimc.csv")
+    assert len(pimc) == 2
+    assert abs(sum(float(r["gap"]) for r in pimc) / 2 - PINNED["pimc_gap"]) < 1e-6
+    assert {int(r["replicate"]) for r in pimc} == {1, 2}
+    assert all(float(r["ci_lo"]) <= float(r["gap"]) <= float(r["ci_hi"]) for r in pimc)
+
+    model = _read(FINAL / "summaries" / "model_arm.csv")
+    bound = max(
+        max(abs(float(r["delta_B_ci_lo"])), abs(float(r["delta_B_ci_hi"]))) for r in model
+    )
+    assert abs(bound - PINNED["model_bound"]) < 1e-6
 
 
 def test_all_figures_exist_and_are_300dpi():
-    figures = sorted((SMOKE / "figures").glob("fig*.png"))
+    figures = sorted((FINAL / "figures").glob("fig*.png"))
     assert len(figures) == 7
     for path in figures:
         with Image.open(path) as img:
             dpi = img.info.get("dpi", (0, 0))
-            assert abs(dpi[0] - 300) < 1.0 and abs(dpi[1] - 300) < 1.0
+            assert abs(dpi[0] - 300) < 1.0 and abs(dpi[1] - 300) < 1.0, path.name
 
 
 def test_explorer_is_self_contained():
-    path = SMOKE / "reports" / "explorer.html"
+    path = FINAL / "reports" / "explorer.html"
     text = path.read_text(encoding="utf-8")
     assert path.stat().st_size < 2_000_000
     assert "http://" not in text and "https://" not in text
@@ -57,10 +159,13 @@ def test_explorer_is_self_contained():
 
 
 def test_headline_not_crib_model_artifact():
-    headline = json.loads((SMOKE / "summaries" / "headline.json").read_text(encoding="utf-8"))
-    decomp = {r["component"]: float(r["estimate"]) for r in _read(SMOKE / "summaries" / "decomposition.csv")}
-    rows = _read(SMOKE / "summaries" / "model_arm.csv")
-    manifest = json.loads((SMOKE / "manifest.json").read_text(encoding="utf-8"))
+    headline = _headline()
+    decomp = {
+        r["component"]: float(r["estimate"])
+        for r in _read(FINAL / "summaries" / "decomposition.csv")
+    }
+    rows = _read(FINAL / "summaries" / "model_arm.csv")
+    manifest = json.loads((FINAL / "manifest.json").read_text(encoding="utf-8"))
     b0 = decomp["B"]
     dependent = False
     for row in rows:
@@ -79,16 +184,4 @@ def test_headline_not_crib_model_artifact():
     assert "model-robust" not in prose
     if dependent:
         assert "crib-model dependence is bounded at" in prose
-        assert str(headline["model_bound"]) in prose or "{{model_bound}}" in prose
-
-
-def test_no_numeric_headline_literal_in_prose():
-    headline = json.loads((SMOKE / "summaries" / "headline.json").read_text(encoding="utf-8"))
-    prose = (ROOT / "README.md").read_text(encoding="utf-8") + (
-        ROOT / "ARTICLE.md"
-    ).read_text(encoding="utf-8")
-    for key in ("T", "A", "B", "C", "share_C", "model_bound"):
-        value = str(headline.get(key, ""))
-        if value:
-            assert value not in prose
-    assert "{{T}}" in prose
+        assert str(headline["model_bound"]) in prose
