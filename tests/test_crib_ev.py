@@ -11,6 +11,8 @@ import numpy as np
 from cribbage.cards import rank_of, suit_of
 from cribbage.crib import (
     PAIRS,
+    _expected_crib_score,
+    _oracle_crib_batch,
     crib_ev,
     crib_rank_weights,
     model_table,
@@ -106,6 +108,23 @@ def test_flush_probability():
     n_t = sum(1 for c in pool if suit_of(c) == t)
     expected = math.comb(n_t, 3) / math.comb(46, 3) if n_t >= 3 else 0.0
     assert abs(flush_hits / n - expected) < 1e-12
+
+
+def test_oracle_batch_matches_scalar_closed_form():
+    """The vectorised oracle must equal the scalar closed form term by term."""
+    rng = np.random.default_rng(31)
+    for _ in range(12):
+        hand = [int(c) for c in rng.choice(52, 6, replace=False)]
+        pool = [c for c in range(52) if c not in hand]
+        discards = [tuple(hand[i] for i in pair) for pair in itertools.combinations(range(6), 2)]
+        candidates = [rng.choice(np.asarray(pool, dtype=np.int8), size=2, replace=False) for _ in range(25)]
+        fast = _oracle_crib_batch(discards, pool, candidates)
+        for i, d in enumerate(discards):
+            slow = min(
+                _expected_crib_score(list(d) + list(u), [c for c in pool if c not in u])
+                for u in candidates
+            )
+            assert abs(float(fast[i]) - slow) < 1e-9
 
 
 def test_schell_tables_symmetric_and_91_values():

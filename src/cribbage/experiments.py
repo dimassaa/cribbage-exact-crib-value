@@ -341,6 +341,20 @@ def _ci(boot: np.ndarray, alpha: float = 0.05) -> tuple[float, float]:
     return percentile_interval(boot, alpha=alpha)
 
 
+def _bootstrap_mean_intervals(
+    arrays: dict[str, np.ndarray], n_boot: int, seed: int
+) -> dict[str, tuple[float, float]]:
+    """Paired percentile intervals for the mean of each per-pair array.
+
+    The auxiliary arms (PIMC, model, seat) are bootstrapped over their own pair
+    indices.  Applying ``percentile_interval`` to the raw per-pair values would
+    instead report the spread between pairs, not the uncertainty of the mean;
+    at n = 2,400 that inflated the reported half-width by a factor of ~sqrt(n).
+    """
+    boot = joint_pair_bootstrap(arrays, n_boot=n_boot, seed=seed)["boot"]
+    return {name: percentile_interval(values) for name, values in boot.items()}
+
+
 def run_campaign(
     mode: str = "smoke",
     workers: int = 1,
@@ -376,16 +390,26 @@ def run_campaign(
     timings: dict[str, float] = {}
     started_all = time.perf_counter()
 
+    def mark(name: str, stage_started: float) -> None:
+        """Record and immediately print one stage wall time."""
+        elapsed = time.perf_counter() - stage_started
+        timings[name] = elapsed
+        print(
+            f"[{mode}] {name}: {elapsed:.1f}s "
+            f"(elapsed {time.perf_counter() - started_all:.1f}s)",
+            flush=True,
+        )
+
     # Tables are rebuilt every run, never trusted as opaque binaries.
     t0 = time.perf_counter()
     T = keep_table()
     RT = rank_table()
-    timings["tables"] = time.perf_counter() - t0
+    mark("tables", t0)
 
     t0 = time.perf_counter()
     args = [(pair, master_seed, cells) for pair in range(n)]
     pair_results = _run_jobs(_pair_job, args, workers)
-    timings["main_campaign"] = time.perf_counter() - t0
+    mark("main_campaign", t0)
 
     cell_arrays = {cell: np.empty(n, dtype=np.float64) for cell in cells}
     opp_arrays = {cell: np.empty(n, dtype=np.float64) for cell in cells}
@@ -401,24 +425,25 @@ def run_campaign(
 
     # The decomposition needs all five component cells.
     needed = {"AG", "RG", "RX", "EG", "EX"}
+    t0 = time.perf_counter()
     if not needed <= set(cells):
         # Determinism/sizing callers may pass a subset; still emit a reduced
         # summary set without inventing missing cells.
         pass
     else:
         contrasts = _bootstrap_contrasts(cell_arrays, cfg["n_boot"], master_seed)
-    timings["statistics"] = 0.0
+    mark("statistics", t0)
 
     pimc_rows: list[dict] = []
     pimc_pairs = min(int(cfg["pimc_pairs"]), n)
+    t0 = time.perf_counter()
     if pimc_pairs:
-        t0 = time.perf_counter()
         pimc_results = _run_jobs(
             _pimc_job,
             [(pair, master_seed, int(cfg["pimc_m"])) for pair in range(pimc_pairs)],
             workers,
         )
-        timings["pimc_arm"] = time.perf_counter() - t0
+        mark("pimc_arm", t0)
         ax = np.array([r["ax"] for r in pimc_results], dtype=float)
         p1 = np.array([r["pimc1"] for r in pimc_results], dtype=float)
         p2 = np.array([r["pimc2"] for r in pimc_results], dtype=float)
@@ -426,7 +451,9 @@ def run_campaign(
             (1, ax - p1, np.mean([r["accept1"] for r in pimc_results])),
             (2, ax - p2, np.mean([r["accept2"] for r in pimc_results])),
         ):
-            lo, hi = percentile_interval(arr)
+            lo, hi = _bootstrap_mean_intervals(
+                {"gap": arr}, cfg["n_boot"], seed_for(master_seed, 10, rep, 0)
+            )["gap"]
             pimc_rows.append(
                 {
                     "replicate": rep,
@@ -440,16 +467,16 @@ def run_campaign(
 
     model_arm: dict[str, dict] = {}
     model_pairs = min(int(cfg["model_pairs"]), n)
+    t0 = time.perf_counter()
     if model_pairs and "AG" in cell_arrays:
-        t0 = time.perf_counter()
         model_results = _run_jobs(
             _model_job,
             [(pair, master_seed, int(cfg["model_m"])) for pair in range(model_pairs)],
             workers,
         )
-        timings["model_arm"] = time.perf_counter() - t0
+        mark("model_arm", t0)
         ag_base = cell_arrays["AG"][:model_pairs]
-        for model in ("mu1", "mu2"):
+        for mi, model in enumerate(("mu1", "mu2")):
             eg = np.empty(model_pairs)
             rg = np.empty(model_pairs)
             for r in model_results:
@@ -463,14 +490,19 @@ def run_campaign(
             else:
                 b0 = np.zeros(model_pairs)
             delta = b - b0
-            lo, hi = percentile_interval(delta)
+            intervals = _bootstrap_mean_intervals(
+                {"B": b, "discard_gain": gain, "delta_B": delta},
+                cfg["n_boot"],
+                seed_for(master_seed, 8, mi, 0),
+            )
+            lo, hi = intervals["delta_B"]
             model_arm[model] = {
                 "B": float(b.mean()),
-                "B_ci_lo": percentile_interval(b)[0],
-                "B_ci_hi": percentile_interval(b)[1],
+                "B_ci_lo": intervals["B"][0],
+                "B_ci_hi": intervals["B"][1],
                 "discard_gain": float(gain.mean()),
-                "discard_gain_ci_lo": percentile_interval(gain)[0],
-                "discard_gain_ci_hi": percentile_interval(gain)[1],
+                "discard_gain_ci_lo": intervals["discard_gain"][0],
+                "discard_gain_ci_hi": intervals["discard_gain"][1],
                 "delta_B": float(delta.mean()),
                 "delta_B_ci_lo": lo,
                 "delta_B_ci_hi": hi,
@@ -478,14 +510,16 @@ def run_campaign(
 
     seat_rows: list[dict] = []
     seat_pairs = min(int(cfg["seat_pairs"]), n)
+    t0 = time.perf_counter()
     if seat_pairs:
-        t0 = time.perf_counter()
         seat_results = _run_jobs(
             _seat_job, [(pair, master_seed) for pair in range(seat_pairs)], workers
         )
-        timings["seat_arm"] = time.perf_counter() - t0
+        mark("seat_arm", t0)
         diff = np.array([r["ex_seat1"] - r["ag_seat1"] for r in seat_results])
-        lo, hi = percentile_interval(diff)
+        lo, hi = _bootstrap_mean_intervals(
+            {"diff": diff}, cfg["n_boot"], seed_for(master_seed, 9, 0, 0)
+        )["diff"]
         seat_rows.append(
             {
                 "role": "focal_seat1",
@@ -496,11 +530,18 @@ def run_campaign(
             }
         )
 
+    t0 = time.perf_counter()
     census_rows = _census(master_seed, int(cfg["census_hands"]), int(cfg["census_m"])) if int(cfg["census_hands"]) else []
+    mark("census", t0)
+    t0 = time.perf_counter()
     loss_rows = _loss_rows(master_seed, min(int(cfg["census_hands"]), 200)) if int(cfg["census_hands"]) else []
+    mark("discard_loss_census", t0)
+    t0 = time.perf_counter()
     state_rows = _state_rows(master_seed, int(cfg["state_deals"])) if int(cfg["state_deals"]) else []
+    mark("pegging_states", t0)
 
     # --- summaries -------------------------------------------------------
+    t0 = time.perf_counter()
     table_digests = {
         "keep_table": table_digest(T),
         "rank_table": hashlib.sha256(np.ascontiguousarray(RT, dtype="<i2").tobytes()).hexdigest(),
@@ -518,9 +559,14 @@ def run_campaign(
     tables_digest_path.write_text(json.dumps(table_digests, indent=2) + "\n", encoding="utf-8")
 
     cells_rows = []
+    joint_boot = contrasts["bootstrap"]["boot"] if "contrasts" in locals() else {}
     for cell in cells:
         arr = cell_arrays[cell]
-        boot = joint_pair_bootstrap({cell: arr}, n_boot=cfg["n_boot"], seed=master_seed)["boot"][cell]
+        # Cell intervals reuse the joint resample indices when available; this
+        # is both cheaper and coherent with the contrast intervals.
+        boot = joint_boot.get(cell)
+        if boot is None:
+            boot = joint_pair_bootstrap({cell: arr}, n_boot=cfg["n_boot"], seed=master_seed)["boot"][cell]
         lo, hi = percentile_interval(boot)
         cells_rows.append(
             {
@@ -776,13 +822,14 @@ def run_campaign(
 
     headline["tables_digest"] = table_digests
     (summaries / "headline.json").write_text(json.dumps(headline, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    mark("summaries", t0)
 
     # Figures are produced only from the committed summaries.
     t0 = time.perf_counter()
     make_all_figures(summaries, figures)
-    timings["figures"] = time.perf_counter() - t0
+    mark("figures", t0)
 
-    # Config digest and manifest.
+    # Config digest and raw per-pair log.
     config = {
         "master_seed": master_seed,
         "cells": list(cells),
@@ -794,12 +841,21 @@ def run_campaign(
     }
     config_json = json.dumps(config, sort_keys=True, separators=(",", ":"))
     config_digest = hashlib.sha256(config_json.encode("utf-8")).hexdigest()
+    t0 = time.perf_counter()
     raw_dir = outdir / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
     raw_path = raw_dir / f"{config_digest}.jsonl"
     with open(raw_path, "w", encoding="utf-8") as fh:
         for item in pair_results:
             fh.write(json.dumps(item, sort_keys=True) + "\n")
+    mark("raw_log", t0)
+
+    # Report and explorer are self-contained HTML files.
+    from .report import write_report
+
+    t0 = time.perf_counter()
+    write_report(summaries, reports, mode=mode)
+    mark("report", t0)
 
     try:
         git_sha = subprocess.check_output(
@@ -829,7 +885,23 @@ def run_campaign(
         "cells": {cell: {"discard": CELLS[cell].discard, "pegging": CELLS[cell].pegging, "model": CELLS[cell].model} for cell in cells},
         "models": ["uniform", "mu1", "mu2"],
         "model_arm_models": {model: {"exact": model, "rank": model} for model in model_arm},
-        "pimc": {"M": int(cfg["pimc_m"]), "replicates": 2, "pairs": pimc_pairs},
+        # Three games per pair: one shared AX game plus the two PIMC replicates.
+        # The prereg/doc deviation records why the AX clairvoyant game is reused.
+        "pimc": {
+            "M": int(cfg["pimc_m"]),
+            "replicates": 2,
+            "pairs": pimc_pairs,
+            "games_per_pair": 3,
+            "games": 3 * pimc_pairs,
+        },
+        # Four played games per pair; the AG baseline comes from the main campaign.
+        "model_arm": {
+            "pairs": model_pairs,
+            "M": int(cfg["model_m"]),
+            "games_per_pair": 4,
+            "games": 4 * model_pairs,
+            "ag_base": "main_campaign",
+        },
         "python": platform.python_version(),
         "numpy": np.__version__,
         "table_digests": table_digests,
@@ -844,11 +916,6 @@ def run_campaign(
         "raw_log": str(raw_path.relative_to(ROOT)) if raw_path.is_relative_to(ROOT) else str(raw_path),
     }
     (outdir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-    # Report and explorer are self-contained HTML files.
-    from .report import write_report
-
-    write_report(summaries, reports, mode=mode)
 
     return {
         "outdir": outdir,

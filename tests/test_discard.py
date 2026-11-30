@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import itertools
+from fractions import Fraction
 
 import numpy as np
 
-from cribbage.cards import rank_of
-from cribbage.discard import choose_discard, discard_objective
+from cribbage.discard import (
+    _u_numerators,
+    add_keep_matches,
+    choose_discard,
+    discard_objective,
+)
+from cribbage.keep_table import hand_ev_from_table, keep_table
 
 from conftest import C
 
@@ -15,6 +21,32 @@ from conftest import C
 def _all_discards(hand):
     for keep in itertools.combinations(sorted(hand), 4):
         yield tuple(c for c in hand if c not in keep)
+
+
+def test_fast_u_numerators_match_conditioning_lemma():
+    """Integer numerators must reproduce the exact Fraction U(H,K)."""
+    table = keep_table()
+    rng = np.random.default_rng(37)
+    for _ in range(100):
+        hand = sorted(int(c) for c in rng.choice(52, 6, replace=False))
+        keeps = list(itertools.combinations(hand, 4))
+        discards = [tuple(c for c in hand if c not in keep) for keep in keeps]
+        for numerator, keep, discard in zip(_u_numerators(table, keeps, discards), keeps, discards):
+            assert Fraction(numerator, 46) == hand_ev_from_table(
+                table, keep, discard[0], discard[1]
+            )
+
+
+def test_add_keep_matches_is_the_same_argmax():
+    """The sampler predicate must equal the full D_add argmax on every split."""
+    rng = np.random.default_rng(41)
+    for _ in range(300):
+        hand = sorted(int(c) for c in rng.choice(52, 6, replace=False))
+        is_dealer = bool(rng.integers(0, 2))
+        chosen = choose_discard(hand, is_dealer, "add", "uniform")[1]
+        keeps = list(itertools.combinations(hand, 4))
+        for keep in keeps:
+            assert add_keep_matches(hand, is_dealer, keep) == (tuple(keep) == tuple(chosen))
 
 
 def test_perfect_maximises_its_own_objective():

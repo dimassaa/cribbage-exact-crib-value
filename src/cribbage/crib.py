@@ -20,7 +20,13 @@ from typing import Iterable, Sequence
 import numpy as np
 
 from .cards import RANK, SUIT, card_id, rank_of, suit_of
-from .scoring import RANK_INDEX_5, RANK_TABLE, rank_multiset_index
+from .scoring import (
+    FIVE_INDEX_BY_FOUR_RANK,
+    RANK_INDEX_4,
+    RANK_INDEX_5,
+    RANK_TABLE,
+    rank_multiset_index,
+)
 
 DATA = Path(__file__).resolve().parent / "data"
 
@@ -32,6 +38,19 @@ TRIPLES: tuple[tuple[int, ...], ...] = tuple(
     itertools.combinations_with_replacement(range(1, 14), 3)
 )
 TRIPLE_INDEX = {m: i for i, m in enumerate(TRIPLES)}
+
+# Vectorised oracle lookups.  A discard and an opponent pair are each two
+# cards, so the four-card rank multiset only depends on their canonical rank
+# pairs; this table removes the per-(discard, opponent) sorted-tuple lookup.
+PAIR_CODE_GRID = np.full((14, 14), -1, dtype=np.int16)
+for _i, (_a, _b) in enumerate(PAIRS):
+    PAIR_CODE_GRID[_a, _b] = _i
+    PAIR_CODE_GRID[_b, _a] = _i
+
+M4_BY_PAIR_PAIR = np.empty((len(PAIRS), len(PAIRS)), dtype=np.int16)
+for _i, (_a, _b) in enumerate(PAIRS):
+    for _j, (_c, _d) in enumerate(PAIRS):
+        M4_BY_PAIR_PAIR[_i, _j] = RANK_INDEX_4[tuple(sorted((_a, _b, _c, _d)))]
 
 # Precomputed index of the five-rank multiset formed by each rank pair and
 # three-rank multiset.  Shape (91, 455); this is the 41,405-entry table.
@@ -95,32 +114,74 @@ def crib_rank_weights(pool: Sequence[int]) -> np.ndarray:
     return weights
 
 
-def _crib_exact(d: Sequence[int], pool: Sequence[int], weights: np.ndarray) -> float:
-    d_ranks = tuple(sorted(rank_of(c) for c in d))
-    pidx = pair_index(d_ranks[0], d_ranks[1])
-    rank_part = float(np.dot(weights, PAIR_TRIPLE_SCORE[pidx]))
+@lru_cache(maxsize=512)
+def _pool_context(key: tuple[int, ...]) -> tuple[np.ndarray, tuple[int, ...], frozenset[int]]:
+    """Weights and suit counts for one 46-card pool.
 
-    value = rank_part
+    ``choose_discard`` evaluates all fifteen candidate discards against the
+    same pool, so rebuilding the 455-entry weight vector per candidate was the
+    dominant cost of the exact discard levels.  The cache is keyed on the pool
+    tuple; entries are reused only inside one hand, hence the small bound.
+    """
+    pool = list(key)
+    weights = crib_rank_weights(pool)
+    suit_counts = [0, 0, 0, 0]
+    for c in pool:
+        suit_counts[suit_of(c)] += 1
+    return weights, tuple(suit_counts), frozenset(pool)
 
+
+def _crib_suit_correction(d: Sequence[int], context) -> float:
+    """Flush and nobs terms of the exact crib expectation."""
+    _weights, suit_counts, pool_set = context
+    value = 0.0
+    d_suits = (suit_of(d[0]), suit_of(d[1]))
     # Five-card crib flush: both discard cards and all three unseen cards share
     # one suit.  A four-card crib flush scores zero by rule.
-    if suit_of(d[0]) == suit_of(d[1]):
-        t = suit_of(d[0])
-        n_t = sum(1 for c in pool if suit_of(c) == t)
+    if d_suits[0] == d_suits[1]:
+        n_t = suit_counts[d_suits[0]]
         if n_t >= 3:
             value += 5.0 * math.comb(n_t, 3) / math.comb(46, 3)
 
     # His nobs.  The four suit events are disjoint by the starter's suit.
-    pool_set = set(pool)
     d_set = set(d)
     for t in range(4):
         jack = card_id(11, t)
-        n_t = sum(1 for c in pool if suit_of(c) == t)
+        n_t = suit_counts[t]
         if jack in d_set:
             value += n_t / 46.0
         elif jack in pool_set:
             value += (2.0 / 46.0) * ((n_t - 1) / 45.0)
     return value
+
+
+def _crib_exact(d: Sequence[int], context) -> float:
+    weights = context[0]
+    d_ranks = tuple(sorted(rank_of(c) for c in d))
+    pidx = pair_index(d_ranks[0], d_ranks[1])
+    return float(np.dot(weights, PAIR_TRIPLE_SCORE[pidx])) + _crib_suit_correction(d, context)
+
+
+def crib_ev_uniform_batch(discards: Sequence[Sequence[int]], pool: Sequence[int]) -> np.ndarray:
+    """Exact uniform-model crib values for every candidate discard of one hand.
+
+    Same closed form as ``crib_ev``; the rank part is one matrix-vector product
+    over all candidates instead of one 455-term dot per candidate.
+    """
+    context = _pool_context(tuple(pool))
+    weights = context[0]
+    indices = np.fromiter(
+        (
+            pair_index(*sorted(rank_of(c) for c in d))
+            for d in discards
+        ),
+        dtype=np.int32,
+        count=len(discards),
+    )
+    values = PAIR_TRIPLE_SCORE[indices] @ weights
+    for i, d in enumerate(discards):
+        values[i] += _crib_suit_correction(d, context)
+    return values
 
 
 def _expected_crib_score(cards4: Sequence[int], starters: Sequence[int]) -> float:
@@ -181,7 +242,7 @@ def crib_ev(
     published table, used only to prove the addition-method tautology).
     """
     if model in ("uniform", "mu0"):
-        return _crib_exact(d, pool, crib_rank_weights(pool))
+        return _crib_exact(d, _pool_context(tuple(pool)))
     if model == "schell":
         if focal_is_dealer is None:
             raise ValueError("schell model needs focal_is_dealer")
@@ -207,6 +268,58 @@ def _opponent_discard(hand: Sequence[int], is_dealer: bool) -> tuple[int, int]:
 
     pair, _keep, _value = choose_discard(hand, is_dealer, "add", "uniform")
     return pair
+
+
+def _oracle_crib_batch(
+    discards: Sequence[Sequence[int]],
+    pool: Sequence[int],
+    candidates: Sequence[Sequence[int]],
+) -> np.ndarray:
+    """Exact oracle-model value for every candidate discard, vectorised.
+
+    For an opponent pair ``u`` the oracle averages the crib score over the 44
+    starters left in ``pool`` and keeps the minimum over the ``u`` draws, with
+    the draws shared across candidates (common random numbers).  Every term is
+    the same closed form as ``_expected_crib_score``: the rank part is a
+    matrix-vector product, the flush and nobs terms are O(1) suit counts.
+    """
+    cand = np.asarray(candidates, dtype=np.int16)
+    m = cand.shape[0]
+    cand_ranks = RANK[cand]
+    cand_suits = SUIT[cand]
+
+    pool_rank_counts = np.bincount([rank_of(c) for c in pool], minlength=14)
+    pool_suit_counts = np.bincount([suit_of(c) for c in pool], minlength=4)
+    rank_counts = np.zeros((m, 14), dtype=np.int32)
+    np.add.at(rank_counts, (np.arange(m)[:, None], cand_ranks), 1)
+    suit_counts = np.zeros((m, 4), dtype=np.int32)
+    np.add.at(suit_counts, (np.arange(m)[:, None], cand_suits), 1)
+    avail = (pool_rank_counts[None, :] - rank_counts).astype(np.float64)
+    suit_avail = (pool_suit_counts[None, :] - suit_counts).astype(np.float64)
+
+    u_codes = PAIR_CODE_GRID[cand_ranks[:, 0], cand_ranks[:, 1]]
+    jacks = [card_id(11, t) for t in range(4)]
+    out = np.empty(len(discards), dtype=np.float64)
+    for i, d in enumerate(discards):
+        d = list(d)
+        d_code = PAIR_CODE_GRID[rank_of(d[0]), rank_of(d[1])]
+        m4 = M4_BY_PAIR_PAIR[d_code, u_codes]
+        five = FIVE_INDEX_BY_FOUR_RANK[m4]
+        rank_score = np.where(five >= 0, RANK_TABLE[np.maximum(five, 0)], 0.0)
+        total = np.einsum("mj,mj->m", avail, rank_score)
+
+        d_suit0, d_suit1 = suit_of(d[0]), suit_of(d[1])
+        if d_suit0 == d_suit1:
+            both = (cand_suits[:, 0] == d_suit0) & (cand_suits[:, 1] == d_suit0)
+            total += np.where(both, 5.0 * suit_avail[:, d_suit0], 0.0)
+        for t in range(4):
+            if d[0] == jacks[t] or d[1] == jacks[t]:
+                total += suit_avail[:, t]
+            else:
+                holds_jack = (cand[:, 0] == jacks[t]) | (cand[:, 1] == jacks[t])
+                total += np.where(holds_jack, suit_avail[:, t], 0.0)
+        out[i] = float(np.min(total) / 44.0)
+    return out
 
 
 def crib_ev_mc_batch(
@@ -246,15 +359,7 @@ def crib_ev_mc_batch(
 
     if model in ("adversarial", "mu2"):
         candidates = [rng.choice(pool_arr, size=2, replace=False) for _ in range(m)]
-        for i, d in enumerate(discards):
-            best = math.inf
-            for u in candidates:
-                remaining = [c for c in pool if c not in u]
-                value = _expected_crib_score(list(d) + list(u), remaining)
-                if value < best:
-                    best = value
-            out[i] = best
-        return out
+        return _oracle_crib_batch(discards, pool, candidates)
 
     raise ValueError(f"unknown Monte Carlo crib model {model!r}")
 

@@ -15,17 +15,18 @@ from typing import Sequence
 
 import numpy as np
 
-from .cards import rank_of
+from .cards import rank_of, suit_of
 from .crib import (
     crib_ev,
     crib_ev_mc_batch,
+    crib_ev_uniform_batch,
     model_table,
     pair_index,
     schell_value,
     star_bonus,
 )
-from .keep_table import hand_ev_from_table, keep_table
-from .scoring import score5
+from .keep_table import colex_index, hand_ev_from_table, keep_table
+from .scoring import FIVE_INDEX_BY_FOUR_RANK, RANK_INDEX_4, RANK_TABLE, score5
 
 
 def _keeps(hand: Sequence[int]):
@@ -37,6 +38,78 @@ def _keeps(hand: Sequence[int]):
 
 def _rank_pair_of(discard: Sequence[int]) -> tuple[int, int]:
     return rank_of(discard[0]), rank_of(discard[1])
+
+
+def _u_numerators(
+    table,
+    keeps: Sequence[Sequence[int]],
+    discards: Sequence[Sequence[int]],
+) -> list[int]:
+    """``46 * U(H,K)`` as exact integers for every keep/discard split.
+
+    ``hand_ev_from_table`` spends two full ``score5`` calls per split; during
+    one decision the keep's rank multiset and suits are fixed, so the starter
+    term only needs the five-rank table lookup plus the two O(1) suit
+    corrections.  The integer form keeps the argmax and tie-break exact.
+    """
+    return [_u_numerator(table, keep, d) for keep, d in zip(keeps, discards)]
+
+
+def _u_numerator(table, keep: Sequence[int], discard: Sequence[int]) -> int:
+    """``46 * U(H,K)`` for one split, as an exact integer."""
+    value = int(table[colex_index(keep)])
+    m4 = RANK_INDEX_4[tuple(sorted(rank_of(c) for c in keep))]
+    suits = [suit_of(c) for c in keep]
+    monochrome = suits[0] == suits[1] == suits[2] == suits[3]
+    jack_suits = {suit_of(c) for c in keep if rank_of(c) == 11}
+    for card in discard:
+        five = int(FIVE_INDEX_BY_FOUR_RANK[m4, rank_of(card)])
+        # A five-of-a-kind row is unreachable for a physical starter; the
+        # fallback keeps the helper correct if a caller passes a bad card.
+        starter_score = int(RANK_TABLE[five]) if five >= 0 else score5(keep, card)
+        if monochrome:
+            starter_score += 4
+            if suit_of(card) == suits[0]:
+                starter_score += 1
+        if suit_of(card) in jack_suits:
+            starter_score += 1
+        value -= starter_score
+    return value
+
+
+def add_keep_matches(hand: Sequence[int], is_dealer: bool, target: Sequence[int]) -> bool:
+    """True iff ``D_add`` picks exactly ``target`` for ``hand``.
+
+    The PIMC rejection sampler only needs this predicate, not the full argmax.
+    It evaluates the target first and stops at the first keep that beats it
+    under the frozen lexicographic tie-break, which is the same outcome as
+    ``choose_discard(..., "add", ...)`` but avoids pricing every split.
+    """
+    table = keep_table()
+    sign = 1.0 if is_dealer else -1.0
+    target = tuple(sorted(target))
+    splits = list(_keeps(hand))
+    target_idx = None
+    target_objective = 0.0
+    for i, (keep, discard) in enumerate(splits):
+        if keep == target:
+            target_idx = i
+            target_objective = _u_numerator(table, keep, discard) / 46.0 + sign * schell_value(
+                _rank_pair_of(discard), is_dealer
+            )
+            break
+    if target_idx is None:
+        return False
+    for i, (keep, discard) in enumerate(splits):
+        if i == target_idx:
+            continue
+        objective = _u_numerator(table, keep, discard) / 46.0 + sign * schell_value(
+            _rank_pair_of(discard), is_dealer
+        )
+        # The scan keeps the first maximum, so an earlier keep wins ties.
+        if objective > target_objective or (i < target_idx and objective == target_objective):
+            return False
+    return True
 
 
 def choose_discard(
@@ -62,7 +135,7 @@ def choose_discard(
     splits = list(_keeps(hand))
     keep_list = [k for k, _ in splits]
     discards = [d for _, d in splits]
-    us = [float(hand_ev_from_table(table, k, d[0], d[1])) for k, d in splits]
+    us = [n / 46.0 for n in _u_numerators(table, keep_list, discards)]
 
     if level == "hand":
         terms = [0.0] * len(splits)
@@ -75,10 +148,7 @@ def choose_discard(
         terms = [sign * star_bonus(_rank_pair_of(d)) for d in discards]
     elif level == "exact":
         if model in ("uniform", "mu0"):
-            terms = [
-                sign * crib_ev(d, pool, "uniform", focal_is_dealer=is_dealer)
-                for d in discards
-            ]
+            terms = [sign * float(v) for v in crib_ev_uniform_batch(discards, pool)]
         elif model == "schell":
             terms = [sign * schell_value(_rank_pair_of(d), is_dealer) for d in discards]
         else:

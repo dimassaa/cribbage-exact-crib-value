@@ -13,7 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-TOL = 1e-6
+# Committed summaries carry six decimals, so a contrast recomputed from two
+# rounded cell means can differ from the rounded stored contrast by up to
+# 1.5e-6.  The gate must tolerate the storage quantisation, not re-round away a
+# real discrepancy: 2e-6 is still two orders below the smallest effect (0.15).
+TOL = 2e-6
 
 
 def _read(path: Path) -> list[dict]:
@@ -24,10 +28,18 @@ def _read(path: Path) -> list[dict]:
 def _summary_dir(outdir: Path | None) -> Path:
     if outdir is not None:
         return outdir
+    full = ROOT / "artifacts"
+    manifest = full / "manifest.json"
+    if (full / "summaries" / "headline.json").exists() and manifest.exists():
+        try:
+            if json.loads(manifest.read_text(encoding="utf-8")).get("mode") == "full":
+                return full
+        except (json.JSONDecodeError, OSError):
+            pass
     smoke = ROOT / "artifacts" / "smoke"
     if (smoke / "summaries" / "headline.json").exists():
         return smoke
-    return ROOT / "artifacts"
+    return full
 
 
 def verify(outdir: Path | None = None, quick: bool = False) -> int:

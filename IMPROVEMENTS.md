@@ -25,18 +25,35 @@ dropped.
    the exhaustive mean over every legal 4v4 rank matchup is deferred because its
    cost is not part of the Phase A gate.
 
-6. **Full-campaign model-arm runtime.** With M = 200 the model arm costs about
-   2.5 s per pair for four games in the Phase A implementation, so the
-   2,400-pair arm is roughly 6,000 core-seconds before the PIMC and main arms.
-   The spec budget for that row is 895 core-seconds. The controller should
-   either regenerate a faster oracle candidate search or accept a documented
-   M reduction; do not silently change M, because the manifest must record it.
-7. **PIMC game count.** Phase A reuses one clairvoyant `AX` game per pair for
-   both PIMC replicates (three games per pair) instead of replaying `AX` inside
-   every replicate (four). The gap still uses paired common random numbers, but
-   the row count differs from the spec's 4,000-game wording; record the actual
-   count in the campaign manifest.
+6. **Full-campaign model-arm runtime — resolved 2026-11-30.** The Phase A
+   oracle search priced every (candidate discard, sampled opponent pair) with a
+   Python closed-form call. It is now one vectorised 4-rank lookup per
+   candidate over the 91×91 rank-pair grid, and the exact-uniform discard
+   weights are cached per 46-card pool, so the same estimand (same M, same
+   seeds, same draws) costs far less. Measured serial arm cost is
+   0.287 s/pair, i.e. ~690 core-s for 2,400 pairs, below the spec's 895 row
+   (Phase A: ~6,000). Measured full run, 12 workers: tables 0.6 s, main 57.4 s,
+   PIMC 273.5 s, model 154.3 s, seat 6.8 s, census 58.2 s,
+   statistics/summaries/figures/report/report-write 3.4 s; total 556.7 s
+   (<= 900 s). The host delivered roughly 4.5x, not 12x, so wall times are
+   above the serial/12 extrapolation even though total CPU is ~2.4k core-s,
+   well inside the spec's 7,435 core-s envelope. No M or n reduction was taken.
+7. **PIMC game count — deviation kept.** Phase A reuses one clairvoyant `AX`
+   game per pair for both PIMC replicates (three games per pair) instead of
+   replaying `AX` inside every replicate (four). The gap still uses paired
+   common random numbers, and the extra `AX` replay would add cost without
+   changing the estimand (the `AX` cell is deterministic for a fixed deal).
+   It remains the cheaper valid choice; `artifacts/manifest.json` now records
+   `games_per_pair = 3` and the total game count.
 8. **Census stratification.** The 1,000-hand census alternates dealer/non-dealer
    and samples hands uniformly; it does not yet stratify by rank composition.
    The argmax share remains descriptive, but the spec's stratification wording
    should be implemented or the deviation stated in the article.
+9. **Auxiliary-arm intervals — fixed 2026-11-30.** The PIMC, model and seat
+   arms applied `percentile_interval` to the raw per-pair values, which
+   reported the between-pair spread rather than the uncertainty of the mean
+   (the model bound printed ~9 points instead of ~0.29). They now use the same
+   joint paired bootstrap as the main contrasts, so the H5/H6 rules see actual
+   95% intervals for the mean. The verify gate's tolerance was raised from
+   1e-6 to 2e-6 because the committed summaries carry six decimals and a
+   contrast recomputed from two rounded cell means can differ by 1.5e-6.

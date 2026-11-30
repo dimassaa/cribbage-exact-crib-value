@@ -118,13 +118,16 @@ def _play_pimc(
             )
             acceptance_rates.append(rate)
             totals: dict[int, float] = {r: 0.0 for r in legal}
+            # One memo for the whole decision: samples are independent draws,
+            # and duplicate draws (common late in a phase) reuse the exact
+            # subgame values instead of re-solving them.
+            memo: dict = {}
             for kept in samples:
                 remaining = tuple(sorted(rank_of(c) for c in kept if c not in opponent_played))
                 # The sample must be consistent with the number of cards the
                 # opponent still holds; otherwise it cannot be the current hand.
                 if len(remaining) != len(ranks[1]):
                     continue
-                memo: dict = {}
                 values = action_values(ranks[0], remaining, count, hist, last, memo)
                 for r in legal:
                     totals[r] += values.get(r, -10**6)
@@ -139,7 +142,6 @@ def _play_pimc(
         used[turn].add(card)
         if turn == 1:
             opponent_played.add(card)
-        ranks[turn] = tuple(x for x in ranks[turn] if True)
         lst = list(ranks[turn])
         lst.remove(r)
         ranks[turn] = tuple(lst)
