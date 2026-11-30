@@ -70,14 +70,23 @@ Estimator: mean of the per-pair contrast; joint paired percentile bootstrap,
 10,000 resamples; n = 15,600 pairs. Source: `summaries/comparisons.csv`,
 `summaries/decomposition.csv`, `summaries/headline.json`.
 
+Exact crib/discard modelling does **not** measurably improve play over the
+baseline. The discard-only gain is `A + B = −0.013718` points per game (95% CI
+[−0.065897, 0.038591]); the table/model change `A` and hand conditioning `B`
+are both null results. The measured gain is a pegging gain: `C = 6.022179`
+[5.883200, 6.166667] under the clairvoyant exact policy, which is an upper
+bound, and about 3.147 under the legally informed PIMC policy (see the PIMC
+section). The total `T = A + B + C = 6.008462` [5.866599, 6.151096] is reported
+after that primary result, not as the headline.
+
 | Quantity | Estimate | 95% CI | Adjusted CI | n | d_z |
 |---|---:|---|---|---:|---:|
-| `T` exact vs `D_add + P_greedy` | 6.008462 | [5.866599, 6.151096] | — | 15,600 | 0.652758 |
+| `A + B` discard-only | −0.013718 | [−0.065897, 0.038591] | — | 15,600 | — |
 | `A` table/model change | −0.032179 | [−0.081603, 0.020580] | — | 15,600 | −0.009782 |
 | `B` hand conditioning | 0.018462 | [−0.027694, 0.063784] | [−0.034551, 0.069873] | 15,600 | 0.006357 |
-| `C` pegging | 6.022179 | [5.883200, 6.166667] | [5.861152, 6.185000] | 15,600 | 0.655934 |
+| `C` pegging (clairvoyant) | 6.022179 | [5.883200, 6.166667] | [5.861152, 6.185000] | 15,600 | 0.655934 |
+| `T` total | 6.008462 | [5.866599, 6.151096] | — | 15,600 | 0.652758 |
 | `I` non-additivity | −0.010449 | [−0.055518, 0.035260] | — | 15,600 | −0.003572 |
-| `A + B` discard-only | −0.013718 | — | — | 15,600 | — |
 | `C / T` pegging share | 1.002283 | [0.993589, 1.011053] | — | 15,600 | — |
 | win rate, `EX` vs `AG` | 0.913269 | [0.908846, 0.917566] | — | 15,600 | — |
 | head-to-head margin | 24.736026 | not stored | — | 15,600 | — |
@@ -86,9 +95,14 @@ The identity `A + B + C − T = 0` holds per pair and in every resample; the
 summary check is in `scripts/verify.py` with tolerance 2e-6 for six-decimal
 storage. Precision: realised paired SDs 9.204728 (`T`), 2.904253 (`B`) and
 9.181072 (`C`); 80%-power MDEs 0.206468, 0.071688 and 0.226625 points per game.
-`A` and `B` are null results: their intervals cross zero. `C` is large and its
-interval is far from zero. Of the total, 100.2% is pegging and the discard-only
-gain is −0.013718.
+`A` and `B` are null results: their intervals cross zero, and so does the
+interval for `A + B`. `C` is large and its interval is far from zero. Of the
+total, 100.2% is pegging and the discard-only gain is −0.013718.
+
+The discard null is conditional on the declared uniform crib model. The
+sensitivity arm bounds the observed model dependence at 0.289594 points per
+game, but at 2,400 pairs it resolves only a model-induced change of 0.63 points
+per game or larger; smaller dependence is unresolved, not excluded.
 
 ### Cell means
 
@@ -120,11 +134,30 @@ the same pairs; the shared `AX` reference is reused by both replicates.
 | 2 | 2.925000 | [2.546000, 3.316000] | 32 | 0.127019 |
 | reported (`headline.json`) | 2.875500 | [2.450000, 3.316000] | 32 | — |
 
+The measured quantity is the **clairvoyant-minus-PIMC gap**: the paired
+difference between the clairvoyant `AX` total and the PIMC total on the same
+deals, in points per game. It is **not** the PIMC gain over the baseline, and
+it is not a discard effect (discard is fixed at `D_add` in both arms). The
+reported gap is 2.875500 points per game, the mean of the two replicate
+estimates; its 95% CI [2.450000, 3.316000] is the envelope of the two replicate
+intervals (the lower of the lower bounds and the higher of the upper bounds),
+not a bootstrap interval for their mean. The committed summaries do not persist
+an absolute PIMC mean, so the implied component values are arithmetic on
+committed quantities: the PIMC pegging gain is
+`C − gap = 6.022179 − 2.875500 = 3.146679` points per game, and the total PIMC
+gain over the baseline is `T − gap = 6.008462 − 2.875500 = 3.132962`
+(3.146679 pegging plus the −0.013718 discard term). No separate interval is
+stored for either implied value. Because the arm fixes discard at `D_add`, its
+own clairvoyant reference is `AX` versus `AG` (`T = 6.008462`), while the 3.147
+pegging value uses the preregistered component reading `C_clair − C_pimc` with
+`C` from the exact-discard decomposition; both readings give the same total,
+3.132962.
+
 H6 rule: label `C` "substantially inflated" only if the lower bound exceeds
 `0.5·C = 3.0110895`. The lower bound is 2.450, so the flag
-`pegging_inflated` is false and the abstract quotes the inflation bound. The
-replicate difference is 0.099, below the noise threshold; the M = 64 re-run did
-not fire.
+`pegging_inflated` is false and the abstract quotes the clairvoyant value as an
+upper bound alongside the implied PIMC value. The replicate difference is 0.099,
+below the noise threshold; the M = 64 re-run did not fire.
 
 ## Crib-model arm and census
 
@@ -200,7 +233,7 @@ role interaction. The confirmatory design measures seat 0 only.
 | R2′ | scripted vs adaptive greedy | **not run**; no `AG_script` summary | deviation |
 | R3 | own-points vs net-differential pegging | **not run**; no alternative-objective summary | deviation |
 | R4 | crib model | `B(μ1)` sign change; `B(μ2)` same sign; bound 0.289594; resolution 0.63 | dependence not excluded; bounded |
-| R5 | PIMC | gap 2.875500 [2.450000, 3.316000]; replicate difference 0.099 | agrees; inflation not "substantial" by H6 |
+| R5 | PIMC | gap (clairvoyant minus PIMC) 2.875500, replicate envelope [2.450000, 3.316000]; implied PIMC pegging 3.146679; replicate difference 0.099 | agrees; inflation not "substantial" by H6 |
 | R6 | determinism | 1 vs 4 workers on 300 pairs: identical SHA-256 for summaries and figures | agrees |
 
 ## Deviations from the spec and their effect
@@ -250,11 +283,17 @@ role interaction. The confirmatory design measures seat 0 only.
 ## Traceability
 
 Every number in `README.md` and `ARTICLE.md` is produced by one of the commands
-above and appears in a committed summary. This table is the authority; the
-documentation test does not parse prose for numbers.
+above and appears in a committed summary, with one disclosed exception: the
+`A + B` interval is a paired bootstrap over the per-pair `EG − AG` scores from
+the campaign log with the same seed and estimator as the other contrasts
+(`seed 20261129`, 10,000 resamples); it is not persisted in `summaries/`
+because `artifacts/raw/` is gitignored. `make full` reproduces it. The implied
+PIMC values are arithmetic on `C`, `T` and the committed gap. This table is the
+authority; the documentation test does not parse prose for numbers.
 
 | Claim | Value as written | Source | Command |
 |---|---|---|---|
+| headline primary result `A + B` | −0.013718, CI [−0.065897, 0.038591] | `headline.json:A_plus_B`; interval recomputed from campaign per-pair `EG − AG` (not persisted) | `make full` |
 | headline `T` | 6.008462, CI [5.866599, 6.151096] | `headline.json:T,T_ci_lo,T_ci_hi`; `decomposition.csv` | `make full` |
 | `A` | −0.032179, CI [−0.081603, 0.020580] | `decomposition.csv:A` | `make full` |
 | `B` | 0.018462, CI [−0.027694, 0.063784] | `decomposition.csv:B`; adjusted in `comparisons.csv` | `make full` |
@@ -266,7 +305,9 @@ documentation test does not parse prose for numbers.
 | cell means | see table above | `cells.csv` | `make full` |
 | win rate | 0.913269 [0.908846, 0.917566] | `headline.json:win_rate_T*` | `make full` |
 | margin | 24.736026 | `headline.json:margin_T` | `make full` |
-| PIMC gap | 2.875500 [2.450000, 3.316000] | `headline.json:pimc_gap*`; `pimc.csv` | `make full` |
+| PIMC gap (clairvoyant minus PIMC, not PIMC gain) | 2.875500; replicate envelope [2.450000, 3.316000] | `headline.json:pimc_gap*`; `pimc.csv` | `make full` |
+| PIMC pegging, implied | 3.146679 | `C − pimc_gap`; no interval stored | arithmetic |
+| PIMC total gain, implied | 3.132962 | `T − pimc_gap`; no interval stored | arithmetic |
 | PIMC replicates | 2.826, 2.925; acceptance 12.70% | `pimc.csv` | `make full` |
 | model `B(m)`, `delta_B` | see model table | `model_arm.csv` | `make full` |
 | model bound | 0.289594 | `headline.json:model_bound`; max of `model_arm.csv:delta_B_ci_lo/hi` | `make full` |

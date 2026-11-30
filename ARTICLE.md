@@ -5,18 +5,24 @@
 On **15,600** shared paired deals (**109,200** games) against the documented
 `D_add + P_greedy` human baseline, replacing Schell's static crib table and
 greedy pegging with an exact uniform-model crib evaluator and exact
-best-response pegging gains **6.01 points per game** (95% CI [5.87, 6.15]).
-The gain decomposes exactly as `T = A + B + C`: the table/model change `A` is
-−0.03 points per game ([−0.08, 0.02]), crib hand conditioning `B` is 0.02
-([−0.03, 0.06]), and pegging `C` is 6.02 ([5.88, 6.17]); the discard-only gain
-`A + B` is −0.01. The pegging share of `T` is 100.2% (99.4–101.1%). The exact
-pegging policy is **clairvoyant** — it sees the opponent's remaining cards — so
-`C` is an upper bound on legally informed play; a PIMC arm that uses only public
-information and the declared model puts the clairvoyance gap at 2.88 points per
-game ([2.45, 3.32]). Crib-model dependence is bounded at 0.289594 points per
-game, not excluded, and the sensitivity arm resolves only changes of 0.63 or
-more. The headline is a paired measurement against one fixed opponent and one
-crib model, not perfect cribbage.
+best-response pegging does **not** measurably improve play: the
+discard-only gain is `A + B = −0.013718` points per game (95% CI
+[−0.065897, 0.038591]). The measured gain is a pegging gain. The exact
+decomposition is `T = A + B + C`: table/model change `A` is −0.03 points per
+game ([−0.08, 0.02]), crib hand conditioning `B` is 0.02 ([−0.03, 0.06]),
+pegging `C` is 6.02 ([5.88, 6.17]), and the total is `T = 6.01` ([5.87, 6.15]).
+The exact pegging policy is **clairvoyant** — it sees the opponent's remaining
+cards — so `C` is an upper bound on legally informed play. A PIMC arm that uses
+only public information and the declared model measures a
+**clairvoyant-minus-PIMC gap** of 2.88 points per game (the two replicate 95%
+intervals span [2.45, 3.32]); that is the amount by which clairvoyance beats
+PIMC, **not** PIMC's gain over the baseline. Subtracting the gap from `C` implies a PIMC pegging gain of about
+3.15 points per game (no separate interval is stored), and a total PIMC gain
+over the baseline of about 3.13 after the −0.01 discard term. Crib-model
+dependence is bounded at 0.289594 points per game, not excluded, and the
+sensitivity arm resolves only changes of 0.63 or more, so smaller dependence is
+unresolved, not ruled out. The result is a paired measurement against one fixed
+opponent, one seat and one crib model, not perfect cribbage.
 
 ## 1. Introduction
 
@@ -167,32 +173,44 @@ objective — were not run; Results and Threats say so.
 
 ## 5. Results
 
-The headline is **6.008 points per game** for `T`, 95% CI [5.867, 6.151], on
-15,600 paired deals; `d_z = 0.653`. The focal win rate in `EX` against `AG` is
+Exact crib/discard modelling does **not** measurably improve play over the
+baseline: `A + B = −0.013718` points per game, 95% CI [−0.065897, 0.038591], on
+15,600 paired deals. The measured gain is a pegging gain: the exact
+best-response policy's `C = 6.022179` [5.883200, 6.166667] is clairvoyant and
+therefore an upper bound, while the legally informed PIMC policy implies a
+pegging gain of about 3.147. The total is `T = A + B + C = 6.008462`
+[5.866599, 6.151096], `d_z = 0.653`. The focal win rate in `EX` against `AG` is
 91.33% [90.88%, 91.76%], and the mean head-to-head margin is 24.736 points per
 game (a point estimate; no interval is stored). Table 1 gives the decomposition.
 
 | Quantity | Estimate | 95% CI | n |
 |---|---:|---|---|
-| `T` | 6.008462 | [5.866599, 6.151096] | 15,600 pairs |
+| `A + B` discard-only | −0.013718 | [−0.065897, 0.038591] | 15,600 pairs |
 | `A` table/model change | −0.032179 | [−0.081603, 0.020580] | 15,600 pairs |
 | `B` hand conditioning | 0.018462 | [−0.027694, 0.063784] | 15,600 pairs |
-| `C` pegging | 6.022179 | [5.883200, 6.166667] | 15,600 pairs |
-| `A + B` discard-only | −0.013718 | — | 15,600 pairs |
+| `C` pegging (clairvoyant) | 6.022179 | [5.883200, 6.166667] | 15,600 pairs |
+| `C` under PIMC (implied `C − gap`) | 3.146679 | — | derived |
+| `T` total | 6.008462 | [5.866599, 6.151096] | 15,600 pairs |
 | `I` non-additivity | −0.010449 | [−0.055518, 0.035260] | 15,600 pairs |
 | `C / T` | 1.002283 | [0.993589, 1.011053] | 15,600 pairs |
 
 *Table 1.* Points per game and paired 95% bootstrap intervals; the estimator is
 the mean per-pair contrast. `T = A + B + C` holds exactly in every resample.
 
+The discard null is conditional on the declared uniform crib model. The
+sensitivity arm bounds the observed model dependence at 0.289594 points per
+game, but at 2,400 pairs it resolves only a model-induced change of 0.63 points
+per game or larger; smaller dependence is unresolved, not excluded.
+
 Two of the three components are null results. The table/model change `A` is
 −0.032, interval [−0.082, 0.021]: replacing Schell's empirical rank-pair values
 with the uniform-model rank table does not measurably change the score at this
 n. Hand conditioning `B` is 0.018, interval [−0.028, 0.064]; the family-P
-adjusted interval is [−0.035, 0.070]. The discard-only gain is −0.014. The
-pegging component `C` is 6.022 [5.883, 6.167], adjusted [5.861, 6.185], and it
-accounts for essentially the whole total: the pegging share is 100.2%
-[99.4%, 101.1%]. The non-additivity diagnostic `I` is −0.010 [−0.056, 0.035],
+adjusted interval is [−0.035, 0.070]. The discard-only gain is −0.014
+[−0.066, 0.039]. The pegging component `C` is 6.022 [5.883, 6.167], adjusted
+[5.861, 6.185], and it accounts for essentially the whole total: the pegging
+share is 100.2% [99.4%, 101.1%]. The non-additivity diagnostic `I` is −0.010
+[−0.056, 0.035],
 so the additive split is not contradicted by the fourth cell.
 
 The seven cell means show the same pattern. The greedy cells `AG`, `RG`, `EG`
@@ -215,12 +233,13 @@ Over 400 sampled deals the pegging solver has mean 445.6 states and a 2,229
 state exhaustive maximum; pegging is about 7.6% of campaign core time.
 
 The PIMC arm prices clairvoyance. With discard fixed at `D_add`, one shared
-clairvoyant `AX` game and two PIMC replicates per pair, the gap is 2.876 points
-per game [2.450, 3.316]; replicate estimates are 2.826 and 2.925, with mean
-posterior acceptance 12.70%. The lower bound (2.450) does not exceed half of `C`
-(3.011), so the preregistered rule does not label the pegging component
-"substantially inflated"; the abstract quotes the inflation bound, not a
-replacement value.
+clairvoyant `AX` game and two PIMC replicates per pair, the **clairvoyant-minus-PIMC
+gap** is 2.876 points per game [2.450, 3.316]; this is not the PIMC gain over
+the baseline. Replicate estimates are 2.826 and 2.925, with mean posterior
+acceptance 12.70%. The lower bound (2.450) does not exceed half of `C` (3.011),
+so the preregistered rule does not label the pegging component "substantially
+inflated"; the paper reports `C` as an upper bound and the implied PIMC value
+(3.147 pegging, 3.133 total over the baseline) alongside it.
 
 The crib-model arm re-runs the conditioning contrast under two models with the
 same model in both arms. Under self-interested μ1, `B` is −0.127 [−0.282, 0.025]
@@ -289,17 +308,22 @@ were not produced, so this covers `T` only.
 
 R4, the crib-model check, is the primary robustness result. It does not agree
 that the model is irrelevant. Under μ1 the conditioning component changes sign;
-under μ2 it does not, but the interval is wide. The dependence bound is
-0.289594 and the resolution is 0.63, so the paper reports a bound and an
-unresolved region rather than a claim that the headline is insensitive to the
-model. The model-matched
-construction means the contrast cannot be produced by choosing different models
-in the two arms.
+under μ2 it does not, but the interval is wide. The observed dependence is
+bounded at 0.289594 points per game, but the arm can resolve only a
+model-induced change of 0.63 points per game or larger; anything smaller is
+unresolved, not ruled out. The paper therefore reports a bound and an
+unresolved region rather than a claim that the result is insensitive to the
+model. The model-matched construction means the contrast cannot be produced by
+choosing different models in the two arms.
 
 R5, the PIMC check, agrees that clairvoyance inflates the pegging component but
-not by more than half of `C`: the gap is 2.876 [2.450, 3.316], below the 3.011
-threshold. The replicates differ by 0.099, inside the intervals, so the noise
-rule does not fire.
+not by more than half of `C`: the clairvoyant-minus-PIMC gap is 2.876, with
+replicate 95% intervals spanning [2.450, 3.316], below the 3.011 threshold.
+This is the gap between clairvoyant and PIMC play, not PIMC's gain over the
+baseline; the implied PIMC pegging gain
+is 3.147 (`C` minus the gap), and the implied total PIMC gain over the baseline
+is 3.133 (`T` minus the gap). The replicates differ by 0.099, inside the
+intervals, so the noise rule does not fire.
 
 R6, determinism, agrees. The 300-pair subset with 1 and 4 workers produces
 identical SHA-256 hashes for every summary and figure, because each worker
@@ -316,11 +340,14 @@ play order, or the alternative pegging objective.
 
 The strongest objection is clairvoyance. The exact pegging policy sees the
 opponent's remaining cards, which a human cannot. `C` is an upper bound on
-legally informed pegging play, and `T` inherits that bound. The PIMC arm prices
-the gap at 2.876 [2.450, 3.316], which is large; the headline is the value of
-exact play within the declared information set, not a human-attainable gain.
-The component is also a best response to one fixed greedy opponent, not an
-equilibrium value.
+legally informed pegging play, and `T` inherits that bound. The PIMC arm
+measures a clairvoyant-minus-PIMC gap of 2.876, with replicate 95% intervals
+spanning [2.450, 3.316], which is large; that gap is not PIMC's gain over the
+baseline. The implied PIMC pegging gain is
+3.147 and the implied total PIMC gain over the baseline is 3.133. The reported
+quantity is the value of exact play within the declared information set, not a
+human-attainable gain. The component is also a best response to one fixed
+greedy opponent, not an equilibrium value.
 
 The second objection is the crib model. The uniform model is an assumption no
 human satisfies; the self-interested model is the closest legal proxy and the
@@ -362,16 +389,18 @@ per-game log is gitignored; the manifest that regenerates it is committed.
 
 ## 9. Conclusion
 
-The paper establishes a points-per-game price for replacing a published static
-crib table and greedy pegging with an exact uniform-model crib evaluator and
-exact best-response pegging against a named baseline: 6.008 points per game,
-95% CI [5.867, 6.151], on 15,600 paired deals. The split is table/model change
-−0.032, hand conditioning 0.018, pegging 6.022, discard-only −0.014. At this n,
-the discard components are null and the gain is a pegging gain.
+The paper establishes that exact crib/discard modelling does not measurably
+improve play over a published static crib table at 15,600 paired deals: the
+discard-only gain is `A + B = −0.014` points per game, 95% CI [−0.066, 0.039].
+The measured gain is a pegging gain. The split is table/model change −0.032,
+hand conditioning 0.018, pegging 6.022, discard-only −0.014, summing to
+`T = 6.008` [5.867, 6.151]. Exact pegging is clairvoyant, so its 6.022 is an
+upper bound; the legally informed PIMC policy implies a pegging gain of about
+3.147 and a total gain over the baseline of about 3.133.
 
 It does not establish the value of perfect cribbage, legally informed pegging
 skill, an equilibrium pegging value, or a model-free discard effect. Exact
-pegging is clairvoyant, so the headline is an upper bound on that dimension;
+pegging is clairvoyant, so the total is an upper bound on that dimension;
 crib-model dependence is bounded at 0.289594 but not excluded, and the arm
 resolves only 0.63; three preregistered checks were not run. Those are the
 boundaries of the claim, and they are part of the result.
