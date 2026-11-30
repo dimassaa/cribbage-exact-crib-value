@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import itertools
 import json
 import math
@@ -10,6 +11,7 @@ import numpy as np
 
 from cribbage.cards import rank_of, suit_of
 from cribbage.crib import (
+    MODEL_TABLE_M,
     PAIRS,
     _expected_crib_score,
     _oracle_crib_batch,
@@ -19,6 +21,7 @@ from cribbage.crib import (
     rank_table_from_model,
     schell_value,
     star_bonus,
+    uniform_model_table,
 )
 from cribbage.scoring import score5
 
@@ -139,6 +142,14 @@ def test_schell_tables_symmetric_and_91_values():
     assert schell_value([5, 5], True) == 8.79
     assert schell_value([5, 5], False) == 9.37
     assert star_bonus([5, 5]) == 4.0
+
+
+def test_model_table_default_m_matches_spec():
+    # SPEC §3.6 fixes the offline table draw count at 20,000; the defaults on
+    # the generator entry points must not silently fall back to a smaller run.
+    assert MODEL_TABLE_M == 20_000
+    for fn in (uniform_model_table, model_table):
+        assert inspect.signature(fn).parameters["m"].default == 20_000
 
 
 def test_model_table_is_rank_only():

@@ -30,6 +30,11 @@ from .scoring import (
 
 DATA = Path(__file__).resolve().parent / "data"
 
+# SPEC §3.6 fixes the offline model-table draw count at M = 20,000 per entry.
+# The online model arm only reads the committed tables, but these defaults keep
+# ad-hoc generation calls on the published specification.
+MODEL_TABLE_M = 20_000
+
 PAIRS: tuple[tuple[int, int], ...] = tuple(
     (a, b) for a in range(1, 14) for b in range(a, 14)
 )
@@ -382,7 +387,7 @@ def _sample_rank_triple(counts: np.ndarray, rng: np.random.Generator) -> tuple[i
 
 
 @lru_cache(maxsize=1)
-def uniform_model_table(m: int = 2000, seed: int = 20261129) -> np.ndarray:
+def uniform_model_table(m: int = MODEL_TABLE_M, seed: int = 20261129) -> np.ndarray:
     """Rank-only crib table implied by the uniform model.
 
     Averaged over all six-card hands containing the rank pair, the three scored
@@ -424,7 +429,7 @@ def model_table_metadata() -> dict:
     }
 
 
-def model_table(model: str, m: int = 2000, seed: int = 20261129) -> np.ndarray:
+def model_table(model: str, m: int = MODEL_TABLE_M, seed: int = 20261129) -> np.ndarray:
     """Return the 91-entry rank-only table for a crib model."""
     if model in ("uniform", "mu0"):
         return uniform_model_table(m=m, seed=seed)
